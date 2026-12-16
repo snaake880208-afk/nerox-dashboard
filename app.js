@@ -314,7 +314,124 @@ function setProjectStatusFilter(status) {
 
 const PROJECT_STAGES = ['Érdeklődés', 'Árajánlat kiküldve', 'Ütemezve', 'Folyamatban', 'Kész / Számlázandó', 'Lezárva'];
 
+function ensureRecurringClientsCard() {
+    if (document.getElementById('overview-recurring-card')) return;
+    const overviewSection = document.getElementById('section-overview');
+    if (!overviewSection) return;
+    const gridTwoCol = overviewSection.querySelector('.grid.grid-cols-1.lg\\:grid-cols-2');
+    const card = document.createElement('div');
+    card.id = 'overview-recurring-card';
+    card.className = 'glass-card p-4 border border-teal-500/30';
+    card.innerHTML = `
+        <div class="flex justify-between items-center mb-3">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-calendar-check text-teal-400"></i>
+                <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300">Esedékes visszatérő ügyfelek (30 nap)</h2>
+            </div>
+            <span id="recurring-clients-count" class="text-xs px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/30">0 ügyfél</span>
+        </div>
+        <div id="overview-recurring-list" class="space-y-2 text-sm"></div>
+    `;
+    if (gridTwoCol) {
+        overviewSection.insertBefore(card, gridTwoCol);
+    } else {
+        overviewSection.appendChild(card);
+    }
+}
+
+function renderRecurringClients(projects) {
+    ensureRecurringClientsCard();
+    const listEl = document.getElementById('overview-recurring-list');
+    const countEl = document.getElementById('recurring-clients-count');
+    if (!listEl) return;
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const in30Days = new Date(today);
+    in30Days.setDate(in30Days.getDate() + 30);
+    in30Days.setHours(23, 59, 59, 999);
+
+    const dueProjects = (projects || []).filter(p => {
+        if (!p.next_service_date) return false;
+        const d = new Date(p.next_service_date);
+        return d >= today && d <= in30Days;
+    }).sort((a, b) => new Date(a.next_service_date) - new Date(b.next_service_date));
+
+    if (countEl) countEl.textContent = `${dueProjects.length} ügyfél`;
+
+    if (!dueProjects.length) {
+        listEl.innerHTML = '<p class="text-slate-500 text-xs py-1">Nincs a következő 30 napban esedékes karbantartás vagy visszatérő ügyfél.</p>';
+        return;
+    }
+
+    listEl.innerHTML = dueProjects.map(p => {
+        const d = new Date(p.next_service_date);
+        const formattedDate = d.toLocaleDateString('hu-HU');
+        const diffDays = Math.ceil((d - today) / (1000 * 60 * 60 * 24));
+        const badgeText = diffDays === 0 ? 'Ma esedékes!' : `${diffDays} nap múlva`;
+        return `
+            <div class="p-2.5 bg-slate-900/80 border border-slate-800 rounded-lg flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <div class="font-semibold text-white text-sm truncate">${p.client_name}</div>
+                    <div class="text-xs text-slate-400 truncate">${p.service_type || 'Karbantartás'} ${p.address ? '• ' + p.address : ''}</div>
+                </div>
+                <div class="flex items-center gap-2 flex-shrink-0">
+                    <span class="text-xs text-teal-300 font-mono">${formattedDate}</span>
+                    <span class="text-[11px] px-2 py-0.5 rounded bg-teal-950/60 text-teal-300 border border-teal-500/40">${badgeText}</span>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function updateProjectNextServiceDate(id, dateVal) {
+    const { error } = await sb.from('nerox_projects').update({ next_service_date: dateVal || null }).eq('id', id);
+    if (error) {
+        alert('Hiba a karbantartási dátum mentésekor: ' + error.message);
+    } else {
+        loadAllData();
+    }
+}
+
 function createProjectCardHtml(p) {
+    const mapLink = p.address ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-teal-400 hover:text-teal-300 ml-1.5 transition text-xs" title="Navigáció Google Térképen"><i class="fa-solid fa-map-location-dot"></i> Térkép</a>` : '';
+    const currIdx = PROJECT_STAGES.indexOf(p.status);
+    const nextStatus = (currIdx >= 0 && currIdx < PROJECT_STAGES.length - 1) ? PROJECT_STAGES[currIdx + 1] : null;
+    const advanceBtn = nextStatus
+        ? `<button onclick="advanceProjectStatus('${p.id}', '${p.status}')" class="text-xs px-2 py-1 bg-teal-600/30 hover:bg-teal-600/50 text-teal-300 border border-teal-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Léptetés a következő státuszba: ${nextStatus}"><span>${nextStatus}</span> <i class="fa-solid fa-arrow-right text-[10px]"></i></button>`
+        : `<span class="text-xs px-2 py-1 bg-emerald-950/40 text-emerald-400 border border-emerald-500/30 rounded whitespace-nowrap"><i class="fa-solid fa-check mr-1"></i>Lezárt</span>`;
+    const serviceDateInput = p.status === 'Lezárva'
+        ? `<div class="flex items-center gap-1 bg-slate-800/80 px-2 py-1 rounded border border-slate-700" title="Következő esedékes karbantartás dátuma">
+            <i class="fa-regular fa-calendar-check text-teal-400 text-xs"></i>
+            <input type="date" value="${p.next_service_date || ''}" onchange="updateProjectNextServiceDate('${p.id}', this.value)" class="text-xs bg-transparent border-0 text-teal-300 focus:outline-none cursor-pointer" title="Karbantartás esedékessége">
+           </div>`
+        : '';
+    return `
+        <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex flex-col sm:flex-row justify-between sm:items-center gap-3">
+            <div class="min-w-0 flex-1">
+                <div class="font-semibold text-white truncate">${p.client_name} – ${p.service_type}</div>
+                <div class="text-xs text-slate-400 flex items-center flex-wrap gap-1 mt-0.5">
+                    <span class="truncate max-w-[200px] sm:max-w-xs">${p.address || 'Nincs cím megadva'}</span>
+                    ${mapLink}
+                </div>
+            </div>
+            <div class="flex items-center flex-wrap sm:flex-nowrap gap-2 flex-shrink-0">
+                ${advanceBtn}
+                ${serviceDateInput}
+                <select onchange="updateProjectStatus('${p.id}', this.value)" class="text-xs bg-slate-800 border border-slate-700 text-teal-300 rounded px-2 py-1 cursor-pointer focus:outline-none focus:border-teal-500">
+                    ${PROJECT_STAGES.map(s => '<option value="' + s + '" ' + (p.status === s ? 'selected' : '') + '>' + s + '</option>').join('')}
+                </select>
+                <button onclick="bookProjectAsIncome('${p.id}')" class="text-xs px-2 py-1 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border border-emerald-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Összeg könyvelése bevételként"><i class="fa-solid fa-coins"></i><span>Könyvel</span></button>
+                <button onclick="generateProjectTig('${p.id}')" class="text-xs px-2 py-1 bg-blue-600/30 hover:bg-blue-600/50 text-blue-300 border border-blue-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Teljesítésigazolás és Jegyzőkönyv generálása / nyomtatása"><i class="fa-solid fa-file-contract"></i><span>TIG</span></button>
+                <button onclick="openProjectPhotosModal('${p.id}', '${(p.client_name || '').replace(/'/g, "\\'")}')" class="text-xs px-2 py-1 bg-purple-600/30 hover:bg-purple-600/50 text-purple-300 border border-purple-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Munkához tartozó fotók (Előtte/Utána)"><i class="fa-solid fa-camera"></i><span>Fotók</span></button>
+                <div class="text-right font-bold text-slate-200 whitespace-nowrap text-xs md:text-sm">${Number(p.estimated_price).toLocaleString('hu-HU')} Ft</div>
+                <button onclick="deleteProject('${p.id}', '${(p.client_name || '').replace(/'/g, "\\'")}')" class="text-slate-500 hover:text-rose-400 p-1 text-xs transition cursor-pointer" title="Munka törlése">
+                    <i class="fa-solid fa-trash-can"></i>
+                </button>
+            </div>
+        </div>
+    `;
+}
     const mapLink = p.address ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-teal-400 hover:text-teal-300 ml-1.5 transition text-xs" title="Navigáció Google Térképen"><i class="fa-solid fa-map-location-dot"></i> Térkép</a>` : '';
     const currIdx = PROJECT_STAGES.indexOf(p.status);
     const nextStatus = (currIdx >= 0 && currIdx < PROJECT_STAGES.length - 1) ? PROJECT_STAGES[currIdx + 1] : null;
