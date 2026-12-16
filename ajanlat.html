@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="hu" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ajánlatkérés – Nerox Kft.</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        nerox: {
+                            bg: '#0b1120',
+                            card: '#0f172a',
+                            teal: '#0d9488',
+                            cyan: '#06b6d4',
+                            accent: '#14b8a6'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background: radial-gradient(circle at top center, #134e4a 0%, #0b1120 70%);
+            min-height: 100vh;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(20, 184, 166, 0.25);
+        }
+    </style>
+</head>
+<body class="text-slate-100 flex flex-col justify-between py-8 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-xl w-full mx-auto my-auto">
+        <!-- Fejléc & Brand -->
+        <div class="text-center mb-8">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-teal-500/10 border border-teal-500/30 text-teal-400 mb-3 shadow-lg shadow-teal-500/20">
+                <i class="fa-solid fa-solar-panel text-2xl"></i>
+            </div>
+            <h1 class="text-3xl font-extrabold tracking-tight text-white">Nerox Kft.</h1>
+            <p class="text-teal-400 font-medium text-sm mt-1">Prémium felülettisztítás & Ipari drónos felmérés</p>
+            <p class="text-slate-400 text-xs mt-2">Kérjen személyre szabott árajánlatot, és csapatunk 24 órán belül felveszi Önnel a kapcsolatot!</p>
+        </div>
+
+        <!-- Űrlap Kártya -->
+        <div class="glass-panel rounded-2xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
+            <!-- Siker jelzés (rejtve) -->
+            <div id="success-message" class="hidden text-center py-8 space-y-4">
+                <div class="w-16 h-16 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 rounded-full flex items-center justify-center mx-auto text-2xl">
+                    <i class="fa-solid fa-check"></i>
+                </div>
+                <h2 class="text-xl font-bold text-white">Köszönjük ajánlatkérését!</h2>
+                <p class="text-slate-300 text-sm max-w-sm mx-auto">
+                    Ajánlatkérését sikeresen rögzítettük. Munkatársunk hamarosan felveszi Önnel a kapcsolatot a megadott elérhetőségeken.
+                </p>
+                <button onclick="resetForm()" class="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-teal-400 rounded-lg text-sm font-medium border border-slate-700 transition">
+                    <i class="fa-solid fa-rotate-left"></i> Új ajánlatkérés
+                </button>
+            </div>
+
+            <!-- Beküldő form -->
+            <form id="quote-form" class="space-y-4">
+                <div id="error-alert" class="hidden p-3 rounded-lg bg-rose-950/80 border border-rose-500/50 text-rose-300 text-sm flex items-center gap-2">
+                    <i class="fa-solid fa-circle-exclamation flex-shrink-0"></i>
+                    <span id="error-text">Hiba történt a beküldés során.</span>
+                </div>
+
+                <!-- Név -->
+                <div>
+                    <label for="client-name" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                        <i class="fa-solid fa-user text-teal-400 mr-1.5"></i>Teljes név *
+                    </label>
+                    <input type="text" id="client-name" required placeholder="pl. Kovács János" 
+                        class="w-full px-4 py-2.5 bg-slate-900/90 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition text-sm">
+                </div>
+
+                <!-- Telefonszám -->
+                <div>
+                    <label for="client-phone" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                        <i class="fa-solid fa-phone text-teal-400 mr-1.5"></i>Telefonszám *
+                    </label>
+                    <input type="tel" id="client-phone" required placeholder="pl. +36 30 123 4567" 
+                        class="w-full px-4 py-2.5 bg-slate-900/90 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition text-sm">
+                </div>
+
+                <!-- Cím / Település -->
+                <div>
+                    <label for="client-address" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                        <i class="fa-solid fa-location-dot text-teal-400 mr-1.5"></i>Település / Pontos cím *
+                    </label>
+                    <input type="text" id="client-address" required placeholder="pl. Székesfehérvár, Fő utca 12." 
+                        class="w-full px-4 py-2.5 bg-slate-900/90 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition text-sm">
+                </div>
+
+                <!-- Szolgáltatás kiválasztása -->
+                <div>
+                    <label for="service-type" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                        <i class="fa-solid fa-screwdriver-wrench text-teal-400 mr-1.5"></i>Igényelt szolgáltatás *
+                    </label>
+                    <select id="service-type" required 
+                        class="w-full px-4 py-2.5 bg-slate-900/90 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition text-sm cursor-pointer">
+                        <option value="Napelem tisztítás">Napelem tisztítás (ozmózis vizes, kímélő technológia)</option>
+                        <option value="Tetőmosás">Tetőmosás és felületvédelem</option>
+                        <option value="Térkő tisztítás">Térkő tisztítás & Mélymosás</option>
+                        <option value="Drónos hőkamerás felmérés">Drónos hőkamerás felmérés & Inspekció</option>
+                    </select>
+                </div>
+
+                <!-- Megjegyzés / Részletek -->
+                <div>
+                    <label for="client-notes" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                        <i class="fa-solid fa-comment-dots text-teal-400 mr-1.5"></i>Megjegyzés, felület mérete, egyéb részletek
+                    </label>
+                    <textarea id="client-notes" rows="3" placeholder="pl. Kb. 30 db napelem panel családi ház tetején, könnyen megközelíthető..."
+                        class="w-full px-4 py-2.5 bg-slate-900/90 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition text-sm resize-none"></textarea>
+                </div>
+
+                <!-- Beküldés gomb -->
+                <button type="submit" id="submit-btn" 
+                    class="w-full mt-2 py-3 px-4 bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white font-bold rounded-xl shadow-lg shadow-teal-500/25 transition duration-200 flex items-center justify-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-paper-plane"></i>
+                    <span>Ajánlatkérés elküldése</span>
+                </button>
+            </form>
+        </div>
+
+        <!-- Lábléc -->
+        <div class="text-center mt-6 text-xs text-slate-500">
+            <p>&copy; 2026 Nerox Kft. • Minden jog fenntartva.</p>
+        </div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://sgalihaphhgeirzlrszc.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_RogGmZacPmqztR-tFdaB7g_tJ-4_jVn';
+        const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        const form = document.getElementById('quote-form');
+        const submitBtn = document.getElementById('submit-btn');
+        const errorAlert = document.getElementById('error-alert');
+        const errorText = document.getElementById('error-text');
+        const successMessage = document.getElementById('success-message');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            errorAlert.classList.add('hidden');
+
+            const name = document.getElementById('client-name').value.trim();
+            const phone = document.getElementById('client-phone').value.trim();
+            const address = document.getElementById('client-address').value.trim();
+            const service = document.getElementById('service-type').value;
+            const notes = document.getElementById('client-notes').value.trim();
+
+            if (!name || !phone || !address || !service) {
+                showError('Kérjük, töltsön ki minden kötelező mezőt!');
+                return;
+            }
+
+            // Gomb zárolása folyamat közben
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Küldés folyamatban...';
+
+            const fullNotes = `Telefon: ${phone}` + (notes ? `\nMegjegyzés: ${notes}` : '');
+
+            try {
+                const { error } = await sb.from('nerox_projects').insert([{
+                    client_name: name,
+                    address: address,
+                    service_type: service,
+                    status: 'Érdeklődés',
+                    priority: 'Normál',
+                    notes: fullNotes
+                }]);
+
+                if (error) throw error;
+
+                // Sikeres mentés
+                form.classList.add('hidden');
+                successMessage.classList.remove('hidden');
+            } catch (err) {
+                console.error('Hiba ajánlatkérés mentésekor:', err);
+                showError('Nem sikerült az ajánlatkérés mentése. Kérjük, próbálja újra később, vagy keressen minket telefonon!');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> <span>Ajánlatkérés elküldése</span>';
+            }
+        });
+
+        function showError(msg) {
+            errorText.textContent = msg;
+            errorAlert.classList.remove('hidden');
+        }
+
+        function resetForm() {
+            form.reset();
+            errorAlert.classList.add('hidden');
+            successMessage.classList.add('hidden');
+            form.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
