@@ -1,0 +1,15 @@
+{
+  "name": "Nerox Céges Irányítópult",
+  "short_name": "Nerox App",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/906/906343.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
