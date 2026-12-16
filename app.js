@@ -51,7 +51,6 @@ async function logout() {
 }
 
 // Adatok betöltése
-// Adatok betöltése
 async function loadAllData() {
     const [projectsRes, financesRes, assetsRes, logsRes, driveRes, tasksRes] = await Promise.all([
         sb.from('nerox_projects').select('*').order('created_at', { ascending: false }),
@@ -70,17 +69,6 @@ async function loadAllData() {
     renderDriveLogs(driveRes.data || []);
     renderCompliance(allTasks, logsRes.data || []);
     renderTasks(allTasks);
-    loadWeatherWidget();
-    loadFuelLogs();
-}
-
-    renderProjects(projectsRes.data || []);
-    renderFinances(financesRes.data || []);
-    renderAssets(assetsRes.data || []);
-    renderLogs(logsRes.data || []);
-    renderDriveLogs(driveRes.data || []);
-    renderCompliance(logsRes.data || []);
-    renderTasks(tasksRes?.data || []);
     loadWeatherWidget();
     loadFuelLogs();
 }
@@ -141,7 +129,6 @@ document.getElementById('fuel-form')?.addEventListener('submit', async (e) => {
     const mileage = mileageVal ? parseInt(mileageVal, 10) : null;
     const notes = document.getElementById('fuel-notes')?.value || '';
 
-    // 1. Mentés a nerox_fuel_logs táblába
     const { error: fuelError } = await sb.from('nerox_fuel_logs').insert([{
         vehicle,
         liters,
@@ -155,7 +142,6 @@ document.getElementById('fuel-form')?.addEventListener('submit', async (e) => {
         return;
     }
 
-    // 2. Automatikus kiadás könyvelése a nerox_finances táblába
     const desc = `Tankolás: ${vehicle} (${liters}L)${notes ? ' - ' + notes : ''}`;
     const { error: finError } = await sb.from('nerox_finances').insert([{
         type: 'expense',
@@ -251,35 +237,6 @@ async function toggleTaskCompleted(id, currentStatus) {
     }
 }
 
-    container.innerHTML = tasks.map(t => {
-        const isDone = Boolean(t.is_completed);
-        const dueText = t.due_date ? new Date(t.due_date).toLocaleDateString('hu-HU') : 'Nincs határidő';
-        return `
-            <div class="glass-card p-4 flex items-start gap-3 transition hover:border-slate-700 ${isDone ? 'opacity-70 bg-slate-900/40' : ''}">
-                <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleTaskCompleted('${t.id}', ${isDone})" class="mt-1 w-4 h-4 rounded accent-teal-500 bg-slate-800 border-slate-700 cursor-pointer flex-shrink-0" title="Feladat készre állítása">
-                <div class="flex-1 min-w-0">
-                    <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
-                        ${getTaskAssigneeBadge(t.assigned_to)}
-                        <span class="text-xs text-slate-400 flex items-center gap-1"><i class="fa-regular fa-calendar text-[11px]"></i>${dueText}</span>
-                    </div>
-                    <div class="text-sm font-medium ${isDone ? 'line-through text-slate-500' : 'text-white'} break-words">
-                        ${t.title}
-                    </div>
-                </div>
-            </div>
-        `;
-    }).join('');
-}
-
-async function toggleTaskCompleted(id, currentStatus) {
-    const { error } = await sb.from('nerox_tasks').update({ is_completed: !currentStatus }).eq('id', id);
-    if (error) {
-        alert('Hiba a feladat állapotának mentésekor: ' + error.message);
-    } else {
-        loadAllData();
-    }
-}
-
 async function loadWeatherWidget() {
     try {
         const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=47.11&longitude=18.58&current=temperature_2m,wind_speed_10m,precipitation');
@@ -360,14 +317,6 @@ function renderCompliance(tasks, logs) {
         ? doneTasks.map(createComplianceCardHtml).join('')
         : '<p class="text-slate-500 text-xs py-2">Nincs lezárt tétel.</p>';
 }
-    openContainer.innerHTML = openLogs.length
-        ? openLogs.map(createComplianceCardHtml).join('')
-        : '<p class="text-slate-500 text-xs py-2">Nincs nyitott megfelelőségi vagy biztonsági feladat.</p>';
-
-    doneContainer.innerHTML = doneLogs.length
-        ? doneLogs.map(createComplianceCardHtml).join('')
-        : '<p class="text-slate-500 text-xs py-2">Nincs lezárt tétel.</p>';
-}
 
 async function toggleComplianceResolved(id, currentStatus) {
     const { error } = await sb.from('nerox_ai_logs').update({ is_resolved: !currentStatus }).eq('id', id);
@@ -414,7 +363,7 @@ function exportProjectsCsv() {
         data = data.filter(p => p.status === projectFilterStatus);
     }
     if (projectSearchQuery) {
-        data = data.filter(p => 
+        data = data.filter(p =>
             (p.client_name && p.client_name.toLowerCase().includes(projectSearchQuery)) ||
             (p.service_type && p.service_type.toLowerCase().includes(projectSearchQuery)) ||
             (p.address && p.address.toLowerCase().includes(projectSearchQuery))
@@ -598,29 +547,6 @@ async function advanceProjectStatus(id, currentStatus) {
     }
 }
 
-function _unused_old_createProjectCardHtml(p) {
-    return `
-        <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex justify-between items-center gap-2">
-            <div class="min-w-0 flex-1">
-                <div class="font-semibold text-white truncate">${p.client_name} – ${p.service_type}</div>
-                <div class="text-xs text-slate-400 flex items-center flex-wrap gap-1 mt-0.5">
-                    <span class="truncate max-w-[200px] sm:max-w-xs">${p.address || 'Nincs cím megadva'}</span>
-                    ${mapLink}
-                </div>
-            </div>
-            <div class="flex items-center gap-2 flex-shrink-0">
-                <select onchange="updateProjectStatus('${p.id}', this.value)" class="text-xs bg-slate-800 border border-slate-700 text-teal-300 rounded px-2 py-1 cursor-pointer focus:outline-none focus:border-teal-500">
-                    ${['Érdeklődés', 'Árajánlat kiküldve', 'Ütemezve', 'Folyamatban', 'Kész / Számlázandó', 'Lezárva'].map(s => '<option value="' + s + '" ' + (p.status === s ? 'selected' : '') + '>' + s + '</option>').join('')}
-                </select>
-                <div class="text-right font-bold text-slate-200 whitespace-nowrap text-xs md:text-sm">${Number(p.estimated_price).toLocaleString('hu-HU')} Ft</div>
-                <button onclick="deleteProject('${p.id}', '${(p.client_name || '').replace(/'/g, "\\'")}')" class="text-slate-500 hover:text-rose-400 p-1 text-xs transition cursor-pointer" title="Munka törlése">
-                    <i class="fa-solid fa-trash-can"></i>
-                </button>
-            </div>
-        </div>
-    `;
-}
-
 async function updateProjectStatus(id, newStatus) {
     const { error } = await sb.from('nerox_projects').update({ status: newStatus }).eq('id', id);
     if (error) {
@@ -649,7 +575,7 @@ function renderFilteredProjects() {
     }
 
     if (projectSearchQuery) {
-        filtered = filtered.filter(p => 
+        filtered = filtered.filter(p =>
             (p.client_name && p.client_name.toLowerCase().includes(projectSearchQuery)) ||
             (p.service_type && p.service_type.toLowerCase().includes(projectSearchQuery)) ||
             (p.address && p.address.toLowerCase().includes(projectSearchQuery))
@@ -813,29 +739,6 @@ function renderFinances(finances) {
     renderFilteredFinances();
 }
 
-function _unused_old_renderFinances(finances) {
-    let income = 0, expense = 0;
-    finances.forEach(f => {
-        if (f.type === 'income') income += Number(f.amount);
-        else expense += Number(f.amount);
-    });
-    const balance = income - expense;
-    document.getElementById('kpi-balance').textContent = balance.toLocaleString('hu-HU') + ' Ft';
-    document.getElementById('kpi-income-expense').textContent = `+${income.toLocaleString('hu-HU')} / -${expense.toLocaleString('hu-HU')} Ft`;
-
-    document.getElementById('finances-table-body').innerHTML = finances.map(f => `
-        <tr>
-            <td class="p-3 text-slate-400">${f.transaction_date}</td>
-            <td class="p-3 font-medium">${f.category}</td>
-            <td class="p-3 text-slate-300">${f.description || '-'}</td>
-            <td class="p-3 text-slate-400">${f.payment_method}</td>
-            <td class="p-3 text-right font-bold ${f.type === 'income' ? 'text-emerald-400' : 'text-rose-400'}">
-                ${f.type === 'income' ? '+' : '-'}${Number(f.amount).toLocaleString('hu-HU')} Ft
-            </td>
-        </tr>
-    `).join('');
-}
-
 let cachedAssets = [];
 let assetFilterStatus = 'all';
 let assetSearchQuery = '';
@@ -903,10 +806,10 @@ function renderFilteredAssets() {
     }
 
     container.innerHTML = filtered.map(a => {
-        const statusColor = a.status === 'Üzemképes' 
-            ? 'border-emerald-500/50 text-emerald-400 bg-emerald-950/40' 
+        const statusColor = a.status === 'Üzemképes'
+            ? 'border-emerald-500/50 text-emerald-400 bg-emerald-950/40'
             : (a.status === 'Szervizben' ? 'border-rose-500/50 text-rose-400 bg-rose-950/40' : 'border-amber-500/50 text-amber-400 bg-amber-950/40');
-        
+
         const interval = Number(a.service_interval_hours) > 0 ? Number(a.service_interval_hours) : 50;
         const hours = Number(a.operating_hours) || 0;
         const ratio = interval > 0 ? (hours / interval) : 0;
@@ -975,7 +878,8 @@ function renderFilteredAssets() {
                 </div>
             </div>
         </div>
-    `;}).join('');
+    `;
+    }).join('');
 }
 
 function renderAssets(assets) {
@@ -1119,7 +1023,8 @@ function renderLogs(logs) {
             </div>
             ${actionBtn ? `<div class="flex-shrink-0 ml-2">${actionBtn}</div>` : ''}
         </div>
-    `;}).join('');
+    `;
+    }).join('');
 
     document.getElementById('overview-ai-logs').innerHTML = html;
     document.getElementById('full-ai-logs').innerHTML = html;
@@ -1159,7 +1064,6 @@ function renderDriveLogs(driveLogs) {
     }).join('');
 }
 
-// Űrlap mentések
 // Hiányzó projekt- és eszközműveletek (Könyvelés, TIG, Fotók, Szervizintervallum)
 async function bookProjectAsIncome(id) {
     const p = cachedProjects.find(item => item.id === id);
@@ -1216,7 +1120,7 @@ async function updateServiceInterval(id, newInterval) {
     else loadAllData();
 }
 
-// Űrlap mentések (védett eseménykezelőkkel)
+// Űrlap mentések
 document.getElementById('project-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     await sb.from('nerox_projects').insert([{
