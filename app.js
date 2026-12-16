@@ -89,9 +89,48 @@ function ensureProjectFilters() {
             <button onclick="setProjectStatusFilter('Folyamatban')" class="proj-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="Folyamatban">Folyamatban</button>
             <button onclick="setProjectStatusFilter('Árajánlat kiküldve')" class="proj-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="Árajánlat kiküldve">Ajánlat</button>
             <button onclick="setProjectStatusFilter('Lezárva')" class="proj-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="Lezárva">Lezárt</button>
+            <button onclick="exportProjectsCsv()" class="proj-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap cursor-pointer" title="Aktuálisan szűrt munkák exportálása CSV fájlba"><i class="fa-solid fa-file-csv mr-1 text-teal-400"></i>CSV</button>
         </div>
     `;
     list.parentNode.insertBefore(filterBar, list);
+}
+
+function exportProjectsCsv() {
+    let data = cachedProjects;
+    if (projectFilterStatus === 'aktiv') {
+        data = data.filter(p => p.status !== 'Lezárva');
+    } else if (projectFilterStatus !== 'all') {
+        data = data.filter(p => p.status === projectFilterStatus);
+    }
+    if (projectSearchQuery) {
+        data = data.filter(p => 
+            (p.client_name && p.client_name.toLowerCase().includes(projectSearchQuery)) ||
+            (p.service_type && p.service_type.toLowerCase().includes(projectSearchQuery)) ||
+            (p.address && p.address.toLowerCase().includes(projectSearchQuery))
+        );
+    }
+    if (!data.length) {
+        alert('Nincs exportálható munka a megadott szűrési feltételekkel.');
+        return;
+    }
+    const header = ['Ügyfélnév', 'Szolgáltatás', 'Cím', 'Státusz', 'Várható ár (Ft)'];
+    const rows = data.map(p => [
+        `"${(p.client_name || '').replace(/"/g, '""')}"`,
+        `"${(p.service_type || '').replace(/"/g, '""')}"`,
+        `"${(p.address || '').replace(/"/g, '""')}"`,
+        `"${(p.status || '').replace(/"/g, '""')}"`,
+        p.estimated_price || 0
+    ]);
+    const csvContent = '\uFEFF' + [header.join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `nerox_munkak_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
 }
 
 function onProjectSearch(val) {
