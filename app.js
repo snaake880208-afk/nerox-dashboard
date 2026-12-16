@@ -479,21 +479,47 @@ async function resetAssetMaintenance(id, assetCode) {
 
 function renderLogs(logs) {
     const alerts = logs.filter(l => l.log_type === 'alert' && !l.is_resolved);
-    document.getElementById('top-alert-text').textContent = alerts.length > 0
-        ? alerts[0].message
-        : 'Minden rendszer és gép üzemkész. Nincs aktív riasztás.';
+    const alertEl = document.getElementById('top-alert-text');
+    if (alertEl) {
+        if (alerts.length > 0) {
+            alertEl.innerHTML = `<span>${alerts[0].message}</span> <button onclick="resolveAiLog('${alerts[0].id}')" class="ml-2 px-2 py-0.5 bg-emerald-700/80 hover:bg-emerald-600 text-emerald-100 rounded text-xs font-medium border border-emerald-500/50 inline-flex items-center gap-1 cursor-pointer transition" title="Riasztás feloldása és archiválása"><i class="fa-solid fa-check"></i> Nyugtázom</button>`;
+        } else {
+            alertEl.textContent = 'Minden rendszer és gép üzemkész. Nincs aktív riasztás.';
+        }
+    }
 
-    const html = logs.map(l => `
-        <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex items-start gap-3">
-            <span class="px-2 py-0.5 rounded text-xs font-bold ${l.agent_name === 'Yarvis' ? 'bg-teal-900 text-teal-300' : 'bg-purple-900 text-purple-300'}">
-                ${l.agent_name}
-            </span>
-            <div class="flex-1 text-xs md:text-sm text-slate-200">${l.message}</div>
+    const html = logs.map(l => {
+        let actionBtn = '';
+        if (l.log_type === 'alert') {
+            if (l.is_resolved) {
+                actionBtn = `<span class="text-[11px] px-2 py-0.5 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-500/30 whitespace-nowrap"><i class="fa-solid fa-check mr-1"></i>Megoldva</span>`;
+            } else {
+                actionBtn = `<button onclick="resolveAiLog('${l.id}')" class="text-xs px-2 py-1 bg-amber-600/30 hover:bg-amber-600/50 text-amber-300 border border-amber-500/40 rounded transition flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Riasztás nyugtázása"><i class="fa-solid fa-check"></i> Nyugtázás</button>`;
+            }
+        }
+        return `
+        <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex items-center justify-between gap-3">
+            <div class="flex items-start gap-3 flex-1 min-w-0">
+                <span class="px-2 py-0.5 rounded text-xs font-bold flex-shrink-0 ${l.agent_name === 'Yarvis' ? 'bg-teal-900 text-teal-300' : 'bg-purple-900 text-purple-300'}">
+                    ${l.agent_name}
+                </span>
+                <div class="text-xs md:text-sm text-slate-200 break-words">${l.message}</div>
+            </div>
+            ${actionBtn ? `<div class="flex-shrink-0 ml-2">${actionBtn}</div>` : ''}
         </div>
-    `).join('');
+    `;}).join('');
 
     document.getElementById('overview-ai-logs').innerHTML = html;
     document.getElementById('full-ai-logs').innerHTML = html;
+}
+
+async function resolveAiLog(id) {
+    const { error } = await sb.from('nerox_ai_logs').update({ is_resolved: true }).eq('id', id);
+    if (error) {
+        alert('Hiba a riasztás lezárásakor: ' + error.message);
+    } else {
+        loadAllData();
+    }
 }
 
 function renderDriveLogs(driveLogs) {
