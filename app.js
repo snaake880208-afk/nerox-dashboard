@@ -130,7 +130,10 @@ function renderAssets(assets) {
             <div class="font-bold mt-2">${a.name}</div>
             <div class="flex justify-between items-center mt-3 pt-2 border-t border-slate-800">
                 <span class="text-xs text-slate-400">Üzemóra: <strong class="text-slate-200">${a.operating_hours || 0}</strong> óra</span>
-                <button onclick="incrementOperatingHours('${a.id}', ${(a.operating_hours || 0) + 1})" class="text-xs px-2.5 py-1 bg-teal-600/30 hover:bg-teal-600/50 text-teal-300 border border-teal-500/30 rounded transition cursor-pointer">+1 üzemóra</button>
+                <div class="flex items-center gap-1.5">
+                    <button onclick="incrementOperatingHours('${a.id}', ${(a.operating_hours || 0) + 1})" class="text-xs px-2 py-1 bg-teal-600/30 hover:bg-teal-600/50 text-teal-300 border border-teal-500/30 rounded transition cursor-pointer" title="+1 üzemóra">+1 óra</button>
+                    <button onclick="resetAssetMaintenance('${a.id}', '${a.asset_code}')" class="text-xs px-2 py-1 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border border-emerald-500/30 rounded transition cursor-pointer" title="Karbantartás kész: üzemóra nullázása és státusz üzemkészre állítása"><i class="fa-solid fa-wrench mr-1"></i>Szervizelve</button>
+                </div>
             </div>
         </div>
     `).join('');
@@ -142,6 +145,22 @@ async function incrementOperatingHours(id, newHours) {
         console.error('Hiba az üzemóra növelésekor:', error);
         alert('Nem sikerült frissíteni az üzemórát: ' + error.message);
     } else {
+        loadAllData();
+    }
+}
+
+async function resetAssetMaintenance(id, assetCode) {
+    if (!confirm(`Biztosan elvégezted a karbantartást a(z) ${assetCode} gépen?\nAz üzemóra nullázódik és a gép státusza 'Üzemképes' lesz.`)) return;
+    const { error } = await sb.from('nerox_assets').update({ operating_hours: 0, status: 'Üzemképes' }).eq('id', id);
+    if (error) {
+        console.error('Hiba a karbantartás rögzítésekor:', error);
+        alert('Nem sikerült a karbantartás rögzítése: ' + error.message);
+    } else {
+        await sb.from('nerox_ai_logs').insert([{
+            agent_name: 'Redqueen',
+            log_type: 'info',
+            message: `${assetCode} karbantartása elvégezve. Üzemóra nullázva, eszköz újra üzemkész állapotban.`
+        }]);
         loadAllData();
     }
 }
