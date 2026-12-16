@@ -516,6 +516,7 @@ function renderProjects(projects) {
     document.getElementById('overview-projects-list').innerHTML = overviewHtml;
 
     renderFilteredProjects();
+    renderRecurringClients(projects);
 }
 
 let cachedFinances = [];
