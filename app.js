@@ -1003,7 +1003,64 @@ function renderDriveLogs(driveLogs) {
 }
 
 // Űrlap mentések
-document.getElementById('project-form').addEventListener('submit', async (e) => {
+// Hiányzó projekt- és eszközműveletek (Könyvelés, TIG, Fotók, Szervizintervallum)
+async function bookProjectAsIncome(id) {
+    const p = cachedProjects.find(item => item.id === id);
+    if (!p) return;
+    if (!confirm(`Könyveljük bevételként a(z) ${p.client_name} munka díját (${Number(p.estimated_price).toLocaleString('hu-HU')} Ft)?`)) return;
+    const { error } = await sb.from('nerox_finances').insert([{
+        type: 'income',
+        category: 'Munkadíj',
+        amount: p.estimated_price || 0,
+        description: `${p.client_name} – ${p.service_type || 'Szolgáltatás'}`,
+        payment_method: 'Átutalás'
+    }]);
+    if (error) alert('Hiba a könyveléskor: ' + error.message);
+    else {
+        alert('Sikeresen könyvelve a bevételek közé!');
+        loadAllData();
+    }
+}
+
+function generateProjectTig(id) {
+    const p = cachedProjects.find(item => item.id === id);
+    if (!p) return;
+    const win = window.open('', '_blank');
+    const today = new Date().toLocaleDateString('hu-HU');
+    win.document.write(`
+        <!DOCTYPE html><html lang="hu"><head><meta charset="UTF-8"><title>Teljesítésigazolás – ${p.client_name}</title>
+        <style>body{font-family:sans-serif;padding:40px;color:#111;line-height:1.6}h1{border-bottom:2px solid #0d9488;padding-bottom:8px}.box{border:1px solid #ccc;padding:16px;border-radius:6px;margin:20px 0}.signs{display:flex;justify-content:space-between;margin-top:80px}.line{border-top:1px solid #000;width:220px;text-align:center;padding-top:6px}</style>
+        </head><body>
+        <h1>TELJESÍTÉSIGAZOLÁS ÉS ÁTADÁS-ÁTVÉTELI JEGYZŐKÖNYV</h1>
+        <p><strong>Vállalkozó:</strong> Nerox Kft. (8111 Seregélyes)<br><strong>Kiállítás dátuma:</strong> ${today}</p>
+        <div class="box">
+            <p><strong>Megrendelő neve:</strong> ${p.client_name}</p>
+            <p><strong>Munkavégzés helyszíne:</strong> ${p.address || '-'}</p>
+            <p><strong>Elvégzett szolgáltatás:</strong> ${p.service_type || '-'}</p>
+            <p><strong>Megállapodott vállalási díj:</strong> ${Number(p.estimated_price || 0).toLocaleString('hu-HU')} Ft</p>
+        </div>
+        <p>Felek rögzítik, hogy a Vállalkozó a fenti munkát szerződésszerűen, hiánytalanul elvégezte, a Megrendelő a munkaterületet átvette és a teljesítést igazolja.</p>
+        <div class="signs"><div class="line">Nerox Kft. képviseletében</div><div class="line">Megrendelő aláírása</div></div>
+        <script>window.print();<\/script>
+        </body></html>
+    `);
+    win.document.close();
+}
+
+function openProjectPhotosModal(id, clientName) {
+    alert(`Fotódokumentáció (${clientName}):\nA Supabase Storage 'project-photos' bucket csatlakoztatása után itt jelennek meg az Előtte/Utána képek.`);
+}
+
+async function updateServiceInterval(id, newInterval) {
+    const val = parseInt(newInterval, 10);
+    if (!val || val < 1) return;
+    const { error } = await sb.from('nerox_assets').update({ service_interval_hours: val }).eq('id', id);
+    if (error) alert('Hiba a szervizintervallum mentésekor: ' + error.message);
+    else loadAllData();
+}
+
+// Űrlap mentések (védett eseménykezelőkkel)
+document.getElementById('project-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     await sb.from('nerox_projects').insert([{
         client_name: document.getElementById('p-client').value,
@@ -1017,7 +1074,7 @@ document.getElementById('project-form').addEventListener('submit', async (e) => 
     loadAllData();
 });
 
-document.getElementById('finance-form').addEventListener('submit', async (e) => {
+document.getElementById('finance-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     await sb.from('nerox_finances').insert([{
         type: document.getElementById('f-type').value,
@@ -1030,7 +1087,7 @@ document.getElementById('finance-form').addEventListener('submit', async (e) => 
     loadAllData();
 });
 
-document.getElementById('asset-form').addEventListener('submit', async (e) => {
+document.getElementById('asset-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     await sb.from('nerox_assets').insert([{
         asset_code: document.getElementById('a-code').value,
@@ -1078,11 +1135,11 @@ if (passwordForm) {
 function switchTab(tab) {
     document.querySelectorAll('.tab-section').forEach(el => el.classList.add('hidden'));
     document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('nav-active', 'text-white'));
-    document.getElementById('section-' + tab).classList.remove('hidden');
-    document.getElementById('tab-' + tab).classList.add('nav-active');
+    document.getElementById('section-' + tab)?.classList.remove('hidden');
+    document.getElementById('tab-' + tab)?.classList.add('nav-active');
 }
-function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
-function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+function openModal(id) { document.getElementById(id)?.classList.remove('hidden'); }
+function closeModal(id) { document.getElementById(id)?.classList.add('hidden'); }
 
 // Gyors kalkulátor és ajánlatszöveg-másoló logika
 function calculateProjectPrice() {
