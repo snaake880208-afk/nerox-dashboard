@@ -123,6 +123,9 @@ function createProjectCardHtml(p) {
                     ${['Érdeklődés', 'Árajánlat kiküldve', 'Ütemezve', 'Folyamatban', 'Kész / Számlázandó', 'Lezárva'].map(s => '<option value="' + s + '" ' + (p.status === s ? 'selected' : '') + '>' + s + '</option>').join('')}
                 </select>
                 <div class="text-right font-bold text-slate-200 whitespace-nowrap text-xs md:text-sm">${Number(p.estimated_price).toLocaleString('hu-HU')} Ft</div>
+                <button onclick="deleteProject('${p.id}', '${(p.client_name || '').replace(/'/g, "\\'")}')" class="text-slate-500 hover:text-rose-400 p-1 text-xs transition cursor-pointer" title="Munka törlése">
+                    <i class="fa-solid fa-trash-can"></i>
+                </button>
             </div>
         </div>
     `;
@@ -132,6 +135,16 @@ async function updateProjectStatus(id, newStatus) {
     const { error } = await sb.from('nerox_projects').update({ status: newStatus }).eq('id', id);
     if (error) {
         alert('Hiba a státusz mentésekor: ' + error.message);
+    } else {
+        loadAllData();
+    }
+}
+
+async function deleteProject(id, clientName) {
+    if (!confirm(`Biztosan törölni szeretnéd a következő munkát?\n${clientName || 'Kiválasztott munka'}`)) return;
+    const { error } = await sb.from('nerox_projects').delete().eq('id', id);
+    if (error) {
+        alert('Hiba a munka törlésekor: ' + error.message);
     } else {
         loadAllData();
     }
