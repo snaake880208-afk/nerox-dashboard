@@ -329,6 +329,38 @@ document.getElementById('asset-form').addEventListener('submit', async (e) => {
     loadAllData();
 });
 
+const passwordForm = document.getElementById('password-form');
+if (passwordForm) {
+    passwordForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const p1 = document.getElementById('new-password')?.value || '';
+        const p2 = document.getElementById('confirm-password')?.value || '';
+        const msgEl = document.getElementById('password-msg');
+
+        if (p1.length < 6) {
+            if (msgEl) { msgEl.textContent = 'A jelszónak legalább 6 karakterből kell állnia!'; msgEl.className = 'text-red-400 text-xs'; msgEl.classList.remove('hidden'); }
+            else alert('A jelszónak legalább 6 karakterből kell állnia!');
+            return;
+        }
+        if (p1 !== p2) {
+            if (msgEl) { msgEl.textContent = 'A két jelszó nem egyezik!'; msgEl.className = 'text-red-400 text-xs'; msgEl.classList.remove('hidden'); }
+            else alert('A két jelszó nem egyezik!');
+            return;
+        }
+
+        const { error } = await sb.auth.updateUser({ password: p1 });
+        if (error) {
+            if (msgEl) { msgEl.textContent = 'Hiba a mentés során: ' + error.message; msgEl.className = 'text-red-400 text-xs'; msgEl.classList.remove('hidden'); }
+            else alert('Hiba a mentés során: ' + error.message);
+        } else {
+            alert('Jelszavad sikeresen megváltozott!');
+            passwordForm.reset();
+            if (msgEl) msgEl.classList.add('hidden');
+            closeModal('password-modal');
+        }
+    });
+}
+
 // Navigáció és Modalok
 function switchTab(tab) {
     document.querySelectorAll('.tab-section').forEach(el => el.classList.add('hidden'));
