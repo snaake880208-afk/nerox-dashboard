@@ -69,7 +69,95 @@ async function loadAllData() {
     renderCompliance(logsRes.data || []);
     renderTasks(tasksRes?.data || []);
     loadWeatherWidget();
+    loadFuelLogs();
 }
+
+async function loadFuelLogs() {
+    try {
+        const { data, error } = await sb.from('nerox_fuel_logs').select('*').order('created_at', { ascending: false }).limit(25);
+        renderFuelLogs(!error && data ? data : []);
+    } catch (e) {
+        console.error('Fuel logs lekérdezési hiba:', e);
+        renderFuelLogs([]);
+    }
+}
+
+function renderFuelLogs(fuelLogs) {
+    const container = document.getElementById('fuel-logs-list');
+    if (!container) return;
+
+    if (!fuelLogs || fuelLogs.length === 0) {
+        container.innerHTML = '<p class="text-slate-500 text-sm">Még nincs rögzített tankolás.</p>';
+        return;
+    }
+
+    container.innerHTML = fuelLogs.map(item => {
+        const dateStr = item.created_at ? new Date(item.created_at).toLocaleString('hu-HU', {
+            month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+        }) : '-';
+        const costStr = Number(item.cost || 0).toLocaleString('hu-HU');
+        const mileageStr = item.mileage ? `${Number(item.mileage).toLocaleString('hu-HU')} km` : '';
+        const notesStr = item.notes ? `<div class="text-xs text-slate-400 mt-0.5"><i class="fa-solid fa-route mr-1 text-slate-500"></i>${item.notes}</div>` : '';
+
+        return `
+            <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex items-center justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-semibold text-white text-sm">${item.vehicle || 'Jármű'}</span>
+                        <span class="text-xs px-2 py-0.5 rounded bg-teal-950/60 text-teal-300 border border-teal-500/40">${item.liters || 0} liter</span>
+                        ${mileageStr ? `<span class="text-xs text-slate-400 font-mono">${mileageStr}</span>` : ''}
+                    </div>
+                    ${notesStr}
+                    <div class="text-[11px] text-slate-500 mt-1">${dateStr}</div>
+                </div>
+                <div class="text-right flex-shrink-0">
+                    <span class="text-sm font-bold text-rose-400 font-mono">-${costStr} Ft</span>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+// Tankolás mentése és automatikus költségkönyvelése
+document.getElementById('fuel-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const vehicle = document.getElementById('fuel-vehicle')?.value || 'Ismeretlen';
+    const liters = parseFloat(document.getElementById('fuel-liters')?.value) || 0;
+    const cost = parseInt(document.getElementById('fuel-cost')?.value, 10) || 0;
+    const mileageVal = document.getElementById('fuel-mileage')?.value;
+    const mileage = mileageVal ? parseInt(mileageVal, 10) : null;
+    const notes = document.getElementById('fuel-notes')?.value || '';
+
+    // 1. Mentés a nerox_fuel_logs táblába
+    const { error: fuelError } = await sb.from('nerox_fuel_logs').insert([{
+        vehicle,
+        liters,
+        cost,
+        mileage,
+        notes
+    }]);
+
+    if (fuelError) {
+        alert('Hiba a tankolás rögzítésekor: ' + fuelError.message);
+        return;
+    }
+
+    // 2. Automatikus kiadás könyvelése a nerox_finances táblába
+    const desc = `Tankolás: ${vehicle} (${liters}L)${notes ? ' - ' + notes : ''}`;
+    const { error: finError } = await sb.from('nerox_finances').insert([{
+        type: 'expense',
+        category: 'Üzemanyag',
+        amount: cost,
+        description: desc
+    }]);
+
+    if (finError) {
+        alert('A tankolás bejegyezve, de a pénzügyi tétel könyvelése sikertelen: ' + finError.message);
+    }
+
+    e.target.reset();
+    loadAllData();
+});
 
 let cachedTasks = [];
 
