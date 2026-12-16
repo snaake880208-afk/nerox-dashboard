@@ -67,29 +67,109 @@ async function loadAllData() {
     renderDriveLogs(driveRes.data || []);
 }
 
+let cachedProjects = [];
+let projectFilterStatus = 'all';
+let projectSearchQuery = '';
+
+function ensureProjectFilters() {
+    const list = document.getElementById('full-projects-list');
+    if (!list || document.getElementById('projects-filter-container')) return;
+
+    const filterBar = document.createElement('div');
+    filterBar.id = 'projects-filter-container';
+    filterBar.className = 'flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between mb-3';
+    filterBar.innerHTML = `
+        <div class="relative flex-1">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-500 text-xs"></i>
+            <input type="text" id="project-search-input" oninput="onProjectSearch(this.value)" placeholder="Keresés ügyfélnévre, szolgáltatásra, címre..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs md:text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-teal-500">
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto text-xs pb-1 sm:pb-0">
+            <button onclick="setProjectStatusFilter('all')" class="proj-filter-btn px-2.5 py-1.5 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap" data-status="all">Mind</button>
+            <button onclick="setProjectStatusFilter('aktiv')" class="proj-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="aktiv">Aktívak</button>
+            <button onclick="setProjectStatusFilter('Folyamatban')" class="proj-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="Folyamatban">Folyamatban</button>
+            <button onclick="setProjectStatusFilter('Árajánlat kiküldve')" class="proj-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="Árajánlat kiküldve">Ajánlat</button>
+            <button onclick="setProjectStatusFilter('Lezárva')" class="proj-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="Lezárva">Lezárt</button>
+        </div>
+    `;
+    list.parentNode.insertBefore(filterBar, list);
+}
+
+function onProjectSearch(val) {
+    projectSearchQuery = (val || '').toLowerCase().trim();
+    renderFilteredProjects();
+}
+
+function setProjectStatusFilter(status) {
+    projectFilterStatus = status;
+    document.querySelectorAll('.proj-filter-btn').forEach(btn => {
+        if (btn.getAttribute('data-status') === status) {
+            btn.className = 'proj-filter-btn px-2.5 py-1.5 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap';
+        } else {
+            btn.className = 'proj-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap';
+        }
+    });
+    renderFilteredProjects();
+}
+
+function createProjectCardHtml(p) {
+    return `
+        <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex justify-between items-center gap-2">
+            <div class="min-w-0 flex-1">
+                <div class="font-semibold text-white truncate">${p.client_name} – ${p.service_type}</div>
+                <div class="text-xs text-slate-400 truncate">${p.address || 'Nincs cím megadva'}</div>
+            </div>
+            <div class="flex items-center gap-2 flex-shrink-0">
+                <select onchange="updateProjectStatus('${p.id}', this.value)" class="text-xs bg-slate-800 border border-slate-700 text-teal-300 rounded px-2 py-1 cursor-pointer focus:outline-none focus:border-teal-500">
+                    ${['Érdeklődés', 'Árajánlat kiküldve', 'Ütemezve', 'Folyamatban', 'Kész / Számlázandó', 'Lezárva'].map(s => '<option value="' + s + '" ' + (p.status === s ? 'selected' : '') + '>' + s + '</option>').join('')}
+                </select>
+                <div class="text-right font-bold text-slate-200 whitespace-nowrap text-xs md:text-sm">${Number(p.estimated_price).toLocaleString('hu-HU')} Ft</div>
+            </div>
+        </div>
+    `;
+}
+
+async function updateProjectStatus(id, newStatus) {
+    const { error } = await sb.from('nerox_projects').update({ status: newStatus }).eq('id', id);
+    if (error) {
+        alert('Hiba a státusz mentésekor: ' + error.message);
+    } else {
+        loadAllData();
+    }
+}
+
+function renderFilteredProjects() {
+    let filtered = cachedProjects;
+    if (projectFilterStatus === 'aktiv') {
+        filtered = filtered.filter(p => p.status !== 'Lezárva');
+    } else if (projectFilterStatus !== 'all') {
+        filtered = filtered.filter(p => p.status === projectFilterStatus);
+    }
+
+    if (projectSearchQuery) {
+        filtered = filtered.filter(p => 
+            (p.client_name && p.client_name.toLowerCase().includes(projectSearchQuery)) ||
+            (p.service_type && p.service_type.toLowerCase().includes(projectSearchQuery)) ||
+            (p.address && p.address.toLowerCase().includes(projectSearchQuery))
+        );
+    }
+
+    const html = filtered.map(p => createProjectCardHtml(p)).join('') || '<p class="text-slate-500 text-sm col-span-full py-4 text-center">Nincs a keresésnek megfelelő munka.</p>';
+    document.getElementById('full-projects-list').innerHTML = html;
+}
+
 function renderProjects(projects) {
+    cachedProjects = projects;
+    ensureProjectFilters();
+
     const active = projects.filter(p => p.status !== 'Lezárva');
     const quotes = projects.filter(p => p.status === 'Árajánlat kiküldve');
     document.getElementById('kpi-active-projects').textContent = active.length + ' db';
     document.getElementById('kpi-open-quotes').textContent = quotes.length + ' függő ajánlat';
 
-    const html = projects.map(p => `
-        <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex justify-between items-center">
-            <div>
-                <div class="font-semibold text-white">${p.client_name} – ${p.service_type}</div>
-                <div class="text-xs text-slate-400">${p.address || 'Nincs cím'}</div>
-            </div>
-            <div class="flex items-center gap-2">
-                <select onchange="sb.from('nerox_projects').update({ status: this.value }).eq('id', '${p.id}').then(() => loadAllData())" class="text-xs bg-slate-800 border border-slate-700 text-teal-300 rounded px-2 py-1 cursor-pointer">
-                    ${['Érdeklődés', 'Árajánlat kiküldve', 'Ütemezve', 'Folyamatban', 'Kész / Számlázandó', 'Lezárva'].map(s => '<option value="' + s + '" ' + (p.status === s ? 'selected' : '') + '>' + s + '</option>').join('')}
-                </select>
-                <div class="text-right font-bold text-slate-200 whitespace-nowrap">${Number(p.estimated_price).toLocaleString('hu-HU')} Ft</div>
-            </div>
-        </div>
-    `).join('') || '<p class="text-slate-500 text-sm">Még nincs rögzített munka.</p>';
+    const overviewHtml = active.slice(0, 5).map(p => createProjectCardHtml(p)).join('') || '<p class="text-slate-500 text-sm">Még nincs rögzített munka.</p>';
+    document.getElementById('overview-projects-list').innerHTML = overviewHtml;
 
-    document.getElementById('overview-projects-list').innerHTML = html;
-    document.getElementById('full-projects-list').innerHTML = html;
+    renderFilteredProjects();
 }
 
 function renderFinances(finances) {
