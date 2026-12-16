@@ -260,6 +260,26 @@
             <form id="project-form" class="space-y-3">
                 <input type="text" id="p-client" placeholder="Ügyfél neve *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
                 <input type="text" id="p-service" placeholder="Szolgáltatás (pl. Tetőmosás, Napelem) *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <!-- GYORS KALKULÁTOR -->
+                <div class="p-3 bg-slate-950/60 border border-slate-800 rounded-lg space-y-2 text-xs">
+                    <div class="font-semibold text-slate-300 flex items-center justify-between">
+                        <span><i class="fa-solid fa-calculator text-teal-400 mr-1"></i> Gyors kalkulátor (opcionális)</span>
+                    </div>
+                    <select id="calc-type" class="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded text-slate-200 text-xs">
+                        <option value="napelem" data-rate="1200" data-unit="m2">Napelem (1 200 Ft/m²)</option>
+                        <option value="tetomosas" data-rate="2200" data-unit="m2">Tetőmosás (2 200 Ft/m²)</option>
+                        <option value="terko" data-rate="1500" data-unit="m2">Térkő (1 500 Ft/m²)</option>
+                        <option value="dron" data-rate="35000" data-unit="alkalom">Drónos hőkamera (35 000 Ft/alkalom)</option>
+                    </select>
+                    <div class="grid grid-cols-2 gap-2">
+                        <input type="number" id="calc-qty" placeholder="Mennyiség (m² / db)" class="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded text-slate-200 text-xs">
+                        <input type="number" id="calc-km" placeholder="Kiszállás (km, 250 Ft/km)" class="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded text-slate-200 text-xs">
+                    </div>
+                    <div class="flex gap-2 pt-1">
+                        <button type="button" id="calc-btn-calculate" class="flex-1 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-teal-400 rounded text-xs font-medium">Ár kiszámítása</button>
+                        <button type="button" id="calc-btn-copy" class="flex-1 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded text-xs">Ajánlat szöveg másolása</button>
+                    </div>
+                </div>
                 <input type="text" id="p-address" placeholder="Helyszín / Cím" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
                 <div class="grid grid-cols-2 gap-2">
                     <input type="number" id="p-price" placeholder="Várható ár (Ft)" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
