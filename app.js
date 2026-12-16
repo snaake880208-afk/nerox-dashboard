@@ -494,38 +494,54 @@ function renderAssets(assets) {
     document.getElementById('kpi-assets-ok').textContent = ok + ' üzemképes';
     document.getElementById('kpi-assets-warn').textContent = warn + ' figyelmet igényel';
 
+    const btnWrap = document.querySelector('#assets-filter-container .flex.items-center');
+    if (btnWrap && !document.getElementById('asset-export-csv-btn')) {
+        const expBtn = document.createElement('button');
+        expBtn.id = 'asset-export-csv-btn';
+        expBtn.className = 'asset-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap cursor-pointer';
+        expBtn.innerHTML = '<i class="fa-solid fa-file-csv mr-1 text-teal-400"></i>CSV';
+        expBtn.title = 'Géppark és üzemórák exportálása CSV formátumban';
+        expBtn.onclick = exportAssetsCsv;
+        btnWrap.appendChild(expBtn);
+    }
+
     renderFilteredAssets();
 }
 
-    document.getElementById('full-assets-list').innerHTML = assets.map(a => {
-        const statusColor = a.status === 'Üzemképes' 
-            ? 'border-emerald-500/50 text-emerald-400 bg-emerald-950/40' 
-            : (a.status === 'Szervizben' ? 'border-rose-500/50 text-rose-400 bg-rose-950/40' : 'border-amber-500/50 text-amber-400 bg-amber-950/40');
-        return `
-        <div class="glass-card p-4 flex flex-col justify-between">
-            <div>
-                <div class="flex justify-between items-center gap-2">
-                    <span class="px-2 py-0.5 bg-slate-800 text-teal-400 font-mono text-xs rounded">${a.asset_code}</span>
-                    <div class="flex items-center gap-1.5">
-                        <select onchange="updateAssetStatus('${a.id}', this.value, '${a.asset_code}')" class="text-xs border rounded px-1.5 py-0.5 cursor-pointer focus:outline-none ${statusColor}">
-                            ${['Üzemképes', 'Karbantartásra vár', 'Szervizben'].map(s => '<option value="' + s + '" ' + (a.status === s ? 'selected' : '') + ' class="bg-slate-900 text-slate-200">' + s + '</option>').join('')}
-                        </select>
-                        <button onclick="deleteAsset('${a.id}', '${a.asset_code}')" class="text-slate-500 hover:text-rose-400 p-1 text-xs transition cursor-pointer" title="Eszköz törlése">
-                            <i class="fa-solid fa-trash-can"></i>
-                        </button>
-                    </div>
-                </div>
-                <div class="font-bold mt-2 text-white">${a.name}</div>
-            </div>
-            <div class="flex justify-between items-center mt-3 pt-2 border-t border-slate-800">
-                <span class="text-xs text-slate-400">Üzemóra: <strong class="text-slate-200">${a.operating_hours || 0}</strong> óra</span>
-                <div class="flex items-center gap-1.5">
-                    <button onclick="incrementOperatingHours('${a.id}', ${(a.operating_hours || 0) + 1})" class="text-xs px-2 py-1 bg-teal-600/30 hover:bg-teal-600/50 text-teal-300 border border-teal-500/30 rounded transition cursor-pointer" title="+1 üzemóra">+1 óra</button>
-                    <button onclick="resetAssetMaintenance('${a.id}', '${a.asset_code}')" class="text-xs px-2 py-1 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border border-emerald-500/30 rounded transition cursor-pointer" title="Karbantartás kész: üzemóra nullázása és státusz üzemkészre állítása"><i class="fa-solid fa-wrench mr-1"></i>Szervizelve</button>
-                </div>
-            </div>
-        </div>
-    `;}).join('');
+function exportAssetsCsv() {
+    let data = cachedAssets;
+    if (assetFilterStatus === 'attention') {
+        data = data.filter(a => a.status !== 'Üzemképes');
+    } else if (assetFilterStatus !== 'all') {
+        data = data.filter(a => a.status === assetFilterStatus);
+    }
+    if (assetSearchQuery) {
+        data = data.filter(a =>
+            (a.name && a.name.toLowerCase().includes(assetSearchQuery)) ||
+            (a.asset_code && a.asset_code.toLowerCase().includes(assetSearchQuery))
+        );
+    }
+    if (!data.length) {
+        alert('Nincs exportálható gép vagy eszköz a megadott szűrési feltételekkel.');
+        return;
+    }
+    const header = ['Eszközkód', 'Megnevezés', 'Üzemóra (óra)', 'Státusz'];
+    const rows = data.map(a => [
+        `"${(a.asset_code || '').replace(/"/g, '""')}"`,
+        `"${(a.name || '').replace(/"/g, '""')}"`,
+        a.operating_hours || 0,
+        `"${(a.status || '').replace(/"/g, '""')}"`
+    ]);
+    const csvContent = '\uFEFF' + [header.join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `nerox_geppark_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
 }
 
 async function updateAssetStatus(id, newStatus, assetCode) {
