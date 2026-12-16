@@ -65,6 +65,58 @@ async function loadAllData() {
     renderAssets(assetsRes.data || []);
     renderLogs(logsRes.data || []);
     renderDriveLogs(driveRes.data || []);
+    renderCompliance(logsRes.data || []);
+}
+
+function renderCompliance(logs) {
+    const openContainer = document.getElementById('compliance-open-list');
+    const doneContainer = document.getElementById('compliance-done-list');
+    if (!openContainer || !doneContainer) return;
+
+    const complianceLogs = (logs || []).filter(l => l.agent_name === 'Aegis' || l.log_type === 'alert');
+    const openLogs = complianceLogs.filter(l => !l.is_resolved);
+    const doneLogs = complianceLogs.filter(l => !!l.is_resolved);
+
+    const createComplianceCardHtml = (l) => {
+        const dateStr = l.created_at ? new Date(l.created_at).toLocaleString('hu-HU', {
+            month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+        }) : '';
+        const badgeClass = l.agent_name === 'Aegis'
+            ? 'bg-indigo-900/80 text-indigo-300 border border-indigo-700/50'
+            : 'bg-rose-900/80 text-rose-300 border border-rose-700/50';
+
+        return `
+            <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex items-start gap-3 transition hover:border-slate-700">
+                <input type="checkbox" ${l.is_resolved ? 'checked' : ''} onchange="toggleComplianceResolved('${l.id}', ${Boolean(l.is_resolved)})" class="mt-1 w-4 h-4 rounded accent-teal-500 bg-slate-800 border-slate-700 cursor-pointer flex-shrink-0" title="Megoldottként megjelölés">
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="px-2 py-0.5 rounded text-[11px] font-bold ${badgeClass}">
+                            ${l.agent_name || 'Aegis'}
+                        </span>
+                        <span class="text-[11px] text-slate-500">${dateStr}</span>
+                    </div>
+                    <div class="text-xs md:text-sm text-slate-200 ${l.is_resolved ? 'line-through text-slate-400' : ''} break-words">${l.message}</div>
+                </div>
+            </div>
+        `;
+    };
+
+    openContainer.innerHTML = openLogs.length
+        ? openLogs.map(createComplianceCardHtml).join('')
+        : '<p class="text-slate-500 text-xs py-2">Nincs nyitott megfelelőségi vagy biztonsági feladat.</p>';
+
+    doneContainer.innerHTML = doneLogs.length
+        ? doneLogs.map(createComplianceCardHtml).join('')
+        : '<p class="text-slate-500 text-xs py-2">Nincs lezárt tétel.</p>';
+}
+
+async function toggleComplianceResolved(id, currentStatus) {
+    const { error } = await sb.from('nerox_ai_logs').update({ is_resolved: !currentStatus }).eq('id', id);
+    if (error) {
+        alert('Hiba a megfelelőségi feladat státuszának módosításakor: ' + error.message);
+    } else {
+        loadAllData();
+    }
 }
 
 let cachedProjects = [];
