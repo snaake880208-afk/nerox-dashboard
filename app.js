@@ -949,4 +949,55 @@ function switchTab(tab) {
 function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
 function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 
+// Gyors kalkulátor és ajánlatszöveg-másoló logika
+function calculateProjectPrice() {
+    const typeSelect = document.getElementById('calc-type');
+    const selectedOption = typeSelect?.selectedOptions?.[0];
+    const rate = parseFloat(selectedOption?.getAttribute('data-rate')) || 0;
+    const qty = parseFloat(document.getElementById('calc-qty')?.value) || 0;
+    const km = parseFloat(document.getElementById('calc-km')?.value) || 0;
+
+    const total = Math.round((rate * qty) + (km * 250));
+    const priceInput = document.getElementById('p-price');
+    if (priceInput) priceInput.value = total;
+
+    const serviceInput = document.getElementById('p-service');
+    if (serviceInput && !serviceInput.value.trim() && selectedOption) {
+        serviceInput.value = selectedOption.text.split('(')[0].trim();
+    }
+    return total;
+}
+
+async function copyQuoteText() {
+    let total = parseFloat(document.getElementById('p-price')?.value);
+    if (!total || isNaN(total)) {
+        total = calculateProjectPrice();
+    }
+    const client = document.getElementById('p-client')?.value?.trim() || 'Tisztelt Ügyfelünk';
+    const service = document.getElementById('p-service')?.value?.trim() || 'Tisztítási / Drónos szolgáltatás';
+    const formattedPrice = Number(total || 0).toLocaleString('hu-HU');
+
+    const quoteText = `Tisztelt ${client}!\n\nKöszönjük megtisztelő megkeresését! Az egyeztetett paraméterek alapján a Nerox Kft. árajánlata a következő:\n\n- Szolgáltatás: ${service}\n- Várható végösszeg: ${formattedPrice} Ft\n\nAjánlatunk tájékoztató jellegű és 30 napig érvényes. Kérdés vagy megrendelés esetén állunk rendelkezésére!\n\nÜdvözlettel,\nNerox Kft. Csapata`;
+
+    try {
+        await navigator.clipboard.writeText(quoteText);
+        const copyBtn = document.getElementById('calc-btn-copy');
+        if (copyBtn) {
+            const origText = copyBtn.textContent;
+            copyBtn.textContent = '✓ Kimásolva!';
+            copyBtn.classList.add('text-teal-400');
+            setTimeout(() => {
+                copyBtn.textContent = origText;
+                copyBtn.classList.remove('text-teal-400');
+            }, 2000);
+        }
+    } catch (err) {
+        console.error('Vágólap másolási hiba:', err);
+        alert('Nem sikerült a vágólapra másolni a szöveget.');
+    }
+}
+
+document.getElementById('calc-btn-calculate')?.addEventListener('click', calculateProjectPrice);
+document.getElementById('calc-btn-copy')?.addEventListener('click', copyQuoteText);
+
 checkAuth();
