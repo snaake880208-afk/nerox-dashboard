@@ -123,9 +123,22 @@ function renderAssets(assets) {
                 <span class="text-xs px-2 py-0.5 rounded ${a.status === 'Üzemképes' ? 'bg-emerald-950 text-emerald-400' : 'bg-amber-950 text-amber-400'}">${a.status}</span>
             </div>
             <div class="font-bold mt-2">${a.name}</div>
-            <div class="text-xs text-slate-400 mt-1">Üzemóra: ${a.operating_hours || 0} óra</div>
+            <div class="flex justify-between items-center mt-3 pt-2 border-t border-slate-800">
+                <span class="text-xs text-slate-400">Üzemóra: <strong class="text-slate-200">${a.operating_hours || 0}</strong> óra</span>
+                <button onclick="incrementOperatingHours('${a.id}', ${(a.operating_hours || 0) + 1})" class="text-xs px-2.5 py-1 bg-teal-600/30 hover:bg-teal-600/50 text-teal-300 border border-teal-500/30 rounded transition cursor-pointer">+1 üzemóra</button>
+            </div>
         </div>
     `).join('');
+}
+
+async function incrementOperatingHours(id, newHours) {
+    const { error } = await sb.from('nerox_assets').update({ operating_hours: newHours }).eq('id', id);
+    if (error) {
+        console.error('Hiba az üzemóra növelésekor:', error);
+        alert('Nem sikerült frissíteni az üzemórát: ' + error.message);
+    } else {
+        loadAllData();
+    }
 }
 
 function renderLogs(logs) {
