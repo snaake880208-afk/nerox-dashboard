@@ -1,5 +1,5 @@
 // === KONFIGURÁCIÓ ===
-const SUPABASE_URL = 'https://sgalihaphhgeirzlrszc.supabase.co';
+const SUPABASE_URL = 'https://raubndmdpcvjyoifqcnu.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_q1q_4CluyZb-IpwqzZq0hA_jkYfAwcs';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
