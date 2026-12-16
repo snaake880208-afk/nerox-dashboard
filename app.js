@@ -313,39 +313,53 @@ async function loadWeatherWidget() {
     }
 }
 
-function renderCompliance(logs) {
+function renderCompliance(tasks, logs) {
     const openContainer = document.getElementById('compliance-open-list');
     const doneContainer = document.getElementById('compliance-done-list');
     if (!openContainer || !doneContainer) return;
 
-    const complianceLogs = (logs || []).filter(l => l.agent_name === 'Aegis' || l.log_type === 'alert');
-    const openLogs = complianceLogs.filter(l => !l.is_resolved);
-    const doneLogs = complianceLogs.filter(l => !!l.is_resolved);
+    const aegisTasks = (tasks || []).filter(t =>
+        (t.title && /aegis|jog|compliance|engedély|munkavédel/i.test(t.title)) ||
+        (t.assigned_to && /aegis/i.test(t.assigned_to))
+    );
 
-    const createComplianceCardHtml = (l) => {
-        const dateStr = l.created_at ? new Date(l.created_at).toLocaleString('hu-HU', {
-            month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-        }) : '';
-        const badgeClass = l.agent_name === 'Aegis'
-            ? 'bg-indigo-900/80 text-indigo-300 border border-indigo-700/50'
-            : 'bg-rose-900/80 text-rose-300 border border-rose-700/50';
+    const openTasks = aegisTasks.filter(t => t.status !== 'done');
+    const doneTasks = aegisTasks.filter(t => t.status === 'done');
+
+    const createComplianceCardHtml = (t) => {
+        const isDone = t.status === 'done';
+        const dateStr = t.due_date
+            ? new Date(t.due_date).toLocaleDateString('hu-HU')
+            : (t.created_at ? new Date(t.created_at).toLocaleDateString('hu-HU') : '');
+        const descHtml = t.description
+            ? `<div class="text-xs text-slate-300 mt-1.5 whitespace-pre-wrap break-words">${t.description}</div>`
+            : '';
 
         return `
-            <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex items-start gap-3 transition hover:border-slate-700">
-                <input type="checkbox" ${l.is_resolved ? 'checked' : ''} onchange="toggleComplianceResolved('${l.id}', ${Boolean(l.is_resolved)})" class="mt-1 w-4 h-4 rounded accent-teal-500 bg-slate-800 border-slate-700 cursor-pointer flex-shrink-0" title="Megoldottként megjelölés">
+            <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex items-start gap-3 transition hover:border-slate-700 ${isDone ? 'opacity-70' : ''}">
+                <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleTaskCompleted('${t.id}', ${isDone})" class="mt-1 w-4 h-4 rounded accent-teal-500 bg-slate-800 border-slate-700 cursor-pointer flex-shrink-0" title="Megoldottként megjelölés">
                 <div class="flex-1 min-w-0">
                     <div class="flex items-center justify-between gap-2 mb-1">
-                        <span class="px-2 py-0.5 rounded text-[11px] font-bold ${badgeClass}">
-                            ${l.agent_name || 'Aegis'}
+                        <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-900/80 text-indigo-300 border border-indigo-700/50">
+                            Aegis
                         </span>
-                        <span class="text-[11px] text-slate-500">${dateStr}</span>
+                        <span class="text-[11px] text-slate-400">${dateStr}</span>
                     </div>
-                    <div class="text-xs md:text-sm text-slate-200 ${l.is_resolved ? 'line-through text-slate-400' : ''} break-words">${l.message}</div>
+                    <div class="text-xs md:text-sm font-semibold text-white ${isDone ? 'line-through text-slate-400' : ''} break-words">${t.title}</div>
+                    ${descHtml}
                 </div>
             </div>
         `;
     };
 
+    openContainer.innerHTML = openTasks.length
+        ? openTasks.map(createComplianceCardHtml).join('')
+        : '<p class="text-slate-500 text-xs py-2">Nincs nyitott megfelelőségi vagy biztonsági feladat. Futtasd a /jog_audit parancsot Telegramon!</p>';
+
+    doneContainer.innerHTML = doneTasks.length
+        ? doneTasks.map(createComplianceCardHtml).join('')
+        : '<p class="text-slate-500 text-xs py-2">Nincs lezárt tétel.</p>';
+}
     openContainer.innerHTML = openLogs.length
         ? openLogs.map(createComplianceCardHtml).join('')
         : '<p class="text-slate-500 text-xs py-2">Nincs nyitott megfelelőségi vagy biztonsági feladat.</p>';
