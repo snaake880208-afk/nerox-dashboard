@@ -51,6 +51,7 @@ async function logout() {
 }
 
 // Adatok betöltése
+// Adatok betöltése
 async function loadAllData() {
     const [projectsRes, financesRes, assetsRes, logsRes, driveRes, tasksRes] = await Promise.all([
         sb.from('nerox_projects').select('*').order('created_at', { ascending: false }),
@@ -60,6 +61,18 @@ async function loadAllData() {
         sb.from('nerox_ai_logs').select('*').eq('log_type', 'drive_audit').order('created_at', { ascending: false }).limit(6),
         sb.from('nerox_tasks').select('*').order('created_at', { ascending: false })
     ]);
+
+    const allTasks = tasksRes?.data || [];
+    renderProjects(projectsRes.data || []);
+    renderFinances(financesRes.data || []);
+    renderAssets(assetsRes.data || []);
+    renderLogs(logsRes.data || []);
+    renderDriveLogs(driveRes.data || []);
+    renderCompliance(allTasks, logsRes.data || []);
+    renderTasks(allTasks);
+    loadWeatherWidget();
+    loadFuelLogs();
+}
 
     renderProjects(projectsRes.data || []);
     renderFinances(financesRes.data || []);
@@ -203,6 +216,40 @@ function renderTasks(tasks) {
         container.innerHTML = '<p class="text-slate-500 text-sm col-span-full py-4 text-center">Nincsenek rögzített feladatok.</p>';
         return;
     }
+
+    container.innerHTML = tasks.map(t => {
+        const isDone = t.status === 'done' || Boolean(t.is_completed);
+        const dueText = t.due_date ? new Date(t.due_date).toLocaleDateString('hu-HU') : 'Nincs határidő';
+        const descHtml = t.description
+            ? `<div class="text-xs text-slate-400 mt-1.5 whitespace-pre-wrap break-words">${t.description}</div>`
+            : '';
+        return `
+            <div class="glass-card p-4 flex items-start gap-3 transition hover:border-slate-700 ${isDone ? 'opacity-70 bg-slate-900/40' : ''}">
+                <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleTaskCompleted('${t.id}', ${isDone})" class="mt-1 w-4 h-4 rounded accent-teal-500 bg-slate-800 border-slate-700 cursor-pointer flex-shrink-0" title="Feladat készre állítása">
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                        ${getTaskAssigneeBadge(t.assigned_to || (t.title?.startsWith('[AEGIS]') ? 'Aegis' : null))}
+                        <span class="text-xs text-slate-400 flex items-center gap-1"><i class="fa-regular fa-calendar text-[11px]"></i>${dueText}</span>
+                    </div>
+                    <div class="text-sm font-medium ${isDone ? 'line-through text-slate-500' : 'text-white'} break-words">
+                        ${t.title}
+                    </div>
+                    ${descHtml}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function toggleTaskCompleted(id, currentStatus) {
+    const newStatus = currentStatus ? 'pending' : 'done';
+    const { error } = await sb.from('nerox_tasks').update({ status: newStatus }).eq('id', id);
+    if (error) {
+        alert('Hiba a feladat állapotának mentésekor: ' + error.message);
+    } else {
+        loadAllData();
+    }
+}
 
     container.innerHTML = tasks.map(t => {
         const isDone = Boolean(t.is_completed);
