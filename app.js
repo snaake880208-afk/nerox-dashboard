@@ -11,9 +11,9 @@ let deferredPrompt;
 window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
-    document.getElementById('install-btn').classList.remove('hidden');
+    document.getElementById('install-btn')?.classList.remove('hidden');
 });
-document.getElementById('install-btn').addEventListener('click', async () => {
+document.getElementById('install-btn')?.addEventListener('click', async () => {
     if (deferredPrompt) {
         deferredPrompt.prompt();
         deferredPrompt = null;
