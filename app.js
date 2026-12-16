@@ -66,6 +66,40 @@ async function loadAllData() {
     renderLogs(logsRes.data || []);
     renderDriveLogs(driveRes.data || []);
     renderCompliance(logsRes.data || []);
+    loadWeatherWidget();
+}
+
+async function loadWeatherWidget() {
+    try {
+        const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=47.11&longitude=18.58&current=temperature_2m,wind_speed_10m,precipitation');
+        if (!res.ok) return;
+        const data = await res.json();
+        const current = data.current;
+        if (!current) return;
+
+        const tempEl = document.getElementById('weather-temp');
+        const windEl = document.getElementById('weather-wind');
+        const rainEl = document.getElementById('weather-rain');
+        const badgeEl = document.getElementById('drone-flight-badge');
+
+        if (tempEl) tempEl.textContent = `${Math.round(current.temperature_2m)} °C`;
+        if (windEl) windEl.textContent = `${Math.round(current.wind_speed_10m)} km/h`;
+        if (rainEl) rainEl.textContent = `${current.precipitation} mm`;
+
+        if (badgeEl) {
+            const isHighWind = current.wind_speed_10m > 35;
+            const isRaining = current.precipitation > 0;
+            if (isHighWind || isRaining) {
+                badgeEl.textContent = 'NEM AJÁNLOTT (Erős szél / Csapadék)';
+                badgeEl.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-900/80 text-rose-300 border border-rose-600/50';
+            } else {
+                badgeEl.textContent = 'REPÜLÉSRE ALKALMAS';
+                badgeEl.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-900/80 text-emerald-300 border border-emerald-600/50';
+            }
+        }
+    } catch (e) {
+        console.error('Időjárás adatlekérési hiba:', e);
+    }
 }
 
 function renderCompliance(logs) {
