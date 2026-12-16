@@ -52,12 +52,13 @@ async function logout() {
 
 // Adatok betöltése
 async function loadAllData() {
-    const [projectsRes, financesRes, assetsRes, logsRes, driveRes] = await Promise.all([
+    const [projectsRes, financesRes, assetsRes, logsRes, driveRes, tasksRes] = await Promise.all([
         sb.from('nerox_projects').select('*').order('created_at', { ascending: false }),
         sb.from('nerox_finances').select('*').order('transaction_date', { ascending: false }),
         sb.from('nerox_assets').select('*').order('asset_code', { ascending: true }),
         sb.from('nerox_ai_logs').select('*').neq('log_type', 'drive_audit').order('created_at', { ascending: false }).limit(20),
-        sb.from('nerox_ai_logs').select('*').eq('log_type', 'drive_audit').order('created_at', { ascending: false }).limit(6)
+        sb.from('nerox_ai_logs').select('*').eq('log_type', 'drive_audit').order('created_at', { ascending: false }).limit(6),
+        sb.from('nerox_tasks').select('*').order('created_at', { ascending: false })
     ]);
 
     renderProjects(projectsRes.data || []);
@@ -66,7 +67,82 @@ async function loadAllData() {
     renderLogs(logsRes.data || []);
     renderDriveLogs(driveRes.data || []);
     renderCompliance(logsRes.data || []);
+    renderTasks(tasksRes?.data || []);
     loadWeatherWidget();
+}
+
+let cachedTasks = [];
+
+function ensureTasksSection() {
+    if (document.getElementById('section-tasks')) return;
+    const main = document.querySelector('main');
+    if (!main) return;
+    const section = document.createElement('div');
+    section.id = 'section-tasks';
+    section.className = 'tab-section hidden space-y-4';
+    section.innerHTML = `
+        <div class="flex justify-between items-center">
+            <h2 class="text-lg font-bold">Csapatfeladatok</h2>
+        </div>
+        <div id="full-tasks-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    `;
+    main.appendChild(section);
+}
+
+function getTaskAssigneeBadge(assignedTo) {
+    const name = assignedTo || 'Nincs hozzárendelve';
+    let colorClass = 'bg-slate-800 text-slate-300 border-slate-700';
+    if (/roland/i.test(name)) {
+        colorClass = 'bg-blue-900/80 text-blue-300 border-blue-700/50';
+    } else if (/norbi/i.test(name)) {
+        colorClass = 'bg-teal-900/80 text-teal-300 border-teal-700/50';
+    } else if (/yarvis|redqueen|aegis/i.test(name)) {
+        colorClass = 'bg-purple-900/80 text-purple-300 border-purple-700/50';
+    } else {
+        colorClass = 'bg-amber-900/80 text-amber-300 border-amber-700/50';
+    }
+    return `<span class="px-2 py-0.5 rounded text-xs font-semibold border ${colorClass} inline-flex items-center gap-1"><i class="fa-solid fa-user text-[10px]"></i>${name}</span>`;
+}
+
+function renderTasks(tasks) {
+    cachedTasks = tasks;
+    ensureTasksSection();
+
+    const container = document.getElementById('full-tasks-list');
+    if (!container) return;
+
+    if (!tasks || tasks.length === 0) {
+        container.innerHTML = '<p class="text-slate-500 text-sm col-span-full py-4 text-center">Nincsenek rögzített feladatok.</p>';
+        return;
+    }
+
+    container.innerHTML = tasks.map(t => {
+        const isDone = Boolean(t.is_completed);
+        const dueText = t.due_date ? new Date(t.due_date).toLocaleDateString('hu-HU') : 'Nincs határidő';
+        return `
+            <div class="glass-card p-4 flex items-start gap-3 transition hover:border-slate-700 ${isDone ? 'opacity-70 bg-slate-900/40' : ''}">
+                <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleTaskCompleted('${t.id}', ${isDone})" class="mt-1 w-4 h-4 rounded accent-teal-500 bg-slate-800 border-slate-700 cursor-pointer flex-shrink-0" title="Feladat készre állítása">
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                        ${getTaskAssigneeBadge(t.assigned_to)}
+                        <span class="text-xs text-slate-400 flex items-center gap-1"><i class="fa-regular fa-calendar text-[11px]"></i>${dueText}</span>
+                    </div>
+                    <div class="text-sm font-medium ${isDone ? 'line-through text-slate-500' : 'text-white'} break-words">
+                        ${t.title}
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function toggleTaskCompleted(id, currentStatus) {
+    const { error } = await sb.from('nerox_tasks').update({ is_completed: !currentStatus }).eq('id', id);
+    if (error) {
+        alert('Hiba a feladat állapotának mentésekor: ' + error.message);
+    } else {
+        loadAllData();
+    }
 }
 
 async function loadWeatherWidget() {
