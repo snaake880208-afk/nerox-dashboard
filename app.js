@@ -112,11 +112,15 @@ function setProjectStatusFilter(status) {
 }
 
 function createProjectCardHtml(p) {
+    const mapLink = p.address ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-teal-400 hover:text-teal-300 ml-1.5 transition text-xs" title="Navigáció Google Térképen"><i class="fa-solid fa-map-location-dot"></i> Térkép</a>` : '';
     return `
         <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex justify-between items-center gap-2">
             <div class="min-w-0 flex-1">
                 <div class="font-semibold text-white truncate">${p.client_name} – ${p.service_type}</div>
-                <div class="text-xs text-slate-400 truncate">${p.address || 'Nincs cím megadva'}</div>
+                <div class="text-xs text-slate-400 flex items-center flex-wrap gap-1 mt-0.5">
+                    <span class="truncate max-w-[200px] sm:max-w-xs">${p.address || 'Nincs cím megadva'}</span>
+                    ${mapLink}
+                </div>
             </div>
             <div class="flex items-center gap-2 flex-shrink-0">
                 <select onchange="updateProjectStatus('${p.id}', this.value)" class="text-xs bg-slate-800 border border-slate-700 text-teal-300 rounded px-2 py-1 cursor-pointer focus:outline-none focus:border-teal-500">
