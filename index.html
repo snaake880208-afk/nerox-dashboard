@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="hu" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nerox Kft. – Céges Irányítópult</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0f172a">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #0b1120; color: #f8fafc; font-family: 'Inter', system-ui, sans-serif; }
+        .glass-card { background: #1e293b; border: 1px solid #334155; border-radius: 0.75rem; }
+        .nav-active { background: #0f766e; color: white; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- BEJELENTKEZŐ KÉPERNYŐ -->
+    <div id="auth-screen" class="fixed inset-0 bg-slate-950 flex items-center justify-center p-4 z-50">
+        <div class="glass-card p-8 max-w-md w-full shadow-2xl">
+            <div class="flex items-center gap-3 mb-6">
+                <div class="w-10 h-10 rounded-lg bg-teal-600 flex items-center justify-center text-xl font-bold">N</div>
+                <div>
+                    <h1 class="text-xl font-bold text-white">NEROX IRÁNYÍTÓPULT</h1>
+                    <p class="text-xs text-slate-400">Yarvis & Redqueen Felügyelt Rendszer</p>
+                </div>
+            </div>
+            <form id="login-form" class="space-y-4">
+                <div>
+                    <label class="block text-sm text-slate-300 mb-1">E-mail cím</label>
+                    <input type="email" id="login-email" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-teal-500">
+                </div>
+                <div>
+                    <label class="block text-sm text-slate-300 mb-1">Jelszó</label>
+                    <input type="password" id="login-password" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-teal-500">
+                </div>
+                <p id="login-error" class="text-red-400 text-sm hidden"></p>
+                <button type="submit" class="w-full py-2.5 bg-teal-600 hover:bg-teal-500 text-white font-semibold rounded-lg transition">
+                    Belépés a rendszerbe
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- FŐ ALKALMAZÁS -->
+    <div id="app-screen" class="hidden flex-1 flex flex-col">
+        <!-- YARVIS WATCHDOG SÁV -->
+        <div id="watchdog-banner" class="bg-amber-950/80 border-b border-amber-700/50 px-4 py-2 text-xs md:text-sm flex items-center justify-between">
+            <div class="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
+                <span class="px-2 py-0.5 bg-teal-600 text-white font-bold rounded text-xs">YARVIS WATCHDOG</span>
+                <span id="top-alert-text" class="text-amber-200">Rendszer ellenőrzése folyamatban...</span>
+            </div>
+            <button onclick="loadAllData()" class="text-slate-300 hover:text-white ml-2" title="Frissítés">
+                <i class="fa-solid fa-rotate-right"></i>
+            </button>
+        </div>
+
+        <!-- FEJLÉC -->
+        <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-lg bg-teal-600 flex items-center justify-center font-bold text-lg">N</div>
+                <div>
+                    <h1 class="font-bold text-base md:text-lg leading-tight">CÉGES IRÁNYÍTÓPULT</h1>
+                    <p class="text-xs text-slate-400" id="user-display">Bejelentkezve</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="openModal('project-modal')" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white text-xs md:text-sm font-medium rounded-lg">
+                    <i class="fa-solid fa-plus mr-1"></i> Új munka
+                </button>
+                <button onclick="openModal('finance-modal')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs md:text-sm font-medium rounded-lg">
+                    <i class="fa-solid fa-coins mr-1"></i> Pénzügy
+                </button>
+                <button id="install-btn" class="hidden px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs md:text-sm font-medium rounded-lg">
+                    <i class="fa-solid fa-download mr-1"></i> Telepítés
+                </button>
+                <button onclick="logout()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-red-900/60 text-slate-300 rounded-lg text-xs" title="Kilépés">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- OLDALSÁV + TARTALOM -->
+        <div class="flex-1 flex flex-col md:flex-row">
+            <!-- MENÜ -->
+            <nav class="bg-slate-900/60 border-b md:border-b-0 md:border-r border-slate-800 p-2 md:w-56 flex md:flex-col gap-1 overflow-x-auto">
+                <button onclick="switchTab('overview')" id="tab-overview" class="nav-btn nav-active flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-chart-pie w-4"></i> Áttekintés
+                </button>
+                <button onclick="switchTab('projects')" id="tab-projects" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-briefcase w-4"></i> Munkák
+                </button>
+                <button onclick="switchTab('finances')" id="tab-finances" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-wallet w-4"></i> Pénzügy
+                </button>
+                <button onclick="switchTab('assets')" id="tab-assets" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-gears w-4"></i> Eszközök
+                </button>
+                <button onclick="switchTab('ai')" id="tab-ai" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-robot w-4"></i> Yarvis & Redqueen
+                </button>
+            </nav>
+
+            <!-- FŐ TARTALOMTERÜLET -->
+            <main class="flex-1 p-4 md:p-6 overflow-y-auto space-y-6">
+                
+                <!-- KPI KÁRTYÁK (Mindig látható az áttekintésben) -->
+                <div id="section-overview" class="tab-section space-y-6">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="glass-card p-4">
+                            <div class="text-slate-400 text-xs uppercase font-semibold">Aktív munkák</div>
+                            <div class="text-2xl font-bold mt-1" id="kpi-active-projects">0 db</div>
+                            <div class="text-xs text-teal-400 mt-1" id="kpi-open-quotes">0 függő ajánlat</div>
+                        </div>
+                        <div class="glass-card p-4">
+                            <div class="text-slate-400 text-xs uppercase font-semibold">Nettó Egyenleg</div>
+                            <div class="text-2xl font-bold mt-1" id="kpi-balance">0 Ft</div>
+                            <div class="text-xs text-slate-400 mt-1" id="kpi-income-expense">Bevétel / Kiadás</div>
+                        </div>
+                        <div class="glass-card p-4">
+                            <div class="text-slate-400 text-xs uppercase font-semibold">Eszközpark</div>
+                            <div class="text-2xl font-bold mt-1" id="kpi-assets-ok">0 üzemképes</div>
+                            <div class="text-xs text-amber-400 mt-1" id="kpi-assets-warn">0 karbantartásra vár</div>
+                        </div>
+                        <div class="glass-card p-4">
+                            <div class="text-slate-400 text-xs uppercase font-semibold">AI Felügyelet</div>
+                            <div class="text-2xl font-bold mt-1 text-teal-400">Aktív</div>
+                            <div class="text-xs text-slate-400 mt-1">Yarvis + Redqueen online</div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <!-- LEGUTÓBBI MUNKÁK -->
+                        <div class="glass-card p-4">
+                            <div class="flex justify-between items-center mb-3">
+                                <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300">Aktív Munkák & Projektek</h2>
+                                <button onclick="switchTab('projects')" class="text-xs text-teal-400 hover:underline">Összes</button>
+                            </div>
+                            <div id="overview-projects-list" class="space-y-2.5 text-sm"></div>
+                        </div>
+
+                        <!-- AI NAPLÓ -->
+                        <div class="glass-card p-4">
+                            <div class="flex justify-between items-center mb-3">
+                                <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300">Yarvis & Redqueen Napló</h2>
+                                <button onclick="switchTab('ai')" class="text-xs text-teal-400 hover:underline">Részletek</button>
+                            </div>
+                            <div id="overview-ai-logs" class="space-y-2.5 text-sm"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MUNKÁK TAB -->
+                <div id="section-projects" class="tab-section hidden space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h2 class="text-lg font-bold">Munkák és Projektek kezelése</h2>
+                        <button onclick="openModal('project-modal')" class="px-3 py-1.5 bg-teal-600 rounded-lg text-sm font-medium">+ Új munka</button>
+                    </div>
+                    <div id="full-projects-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                </div>
+
+                <!-- PÉNZÜGY TAB -->
+                <div id="section-finances" class="tab-section hidden space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h2 class="text-lg font-bold">Pénzügyi napló (Cash-Flow)</h2>
+                        <button onclick="openModal('finance-modal')" class="px-3 py-1.5 bg-teal-600 rounded-lg text-sm font-medium">+ Tétel rögzítése</button>
+                    </div>
+                    <div class="glass-card overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="border-b border-slate-700 text-slate-400 text-xs uppercase">
+                                <tr>
+                                    <th class="p-3">Dátum</th>
+                                    <th class="p-3">Kategória</th>
+                                    <th class="p-3">Leírás</th>
+                                    <th class="p-3">Mód</th>
+                                    <th class="p-3 text-right">Összeg</th>
+                                </tr>
+                            </thead>
+                            <tbody id="finances-table-body" class="divide-y divide-slate-800"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ESZKÖZÖK TAB -->
+                <div id="section-assets" class="tab-section hidden space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h2 class="text-lg font-bold">Eszközpark és Flotta (GEP-001+)</h2>
+                        <button onclick="openModal('asset-modal')" class="px-3 py-1.5 bg-teal-600 rounded-lg text-sm font-medium">+ Új eszköz</button>
+                    </div>
+                    <div id="full-assets-list" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+                </div>
+
+                <!-- YARVIS & REDQUEEN TAB -->
+                <div id="section-ai" class="tab-section hidden space-y-4">
+                    <h2 class="text-lg font-bold">Yarvis & Redqueen Felügyeleti Központ</h2>
+                    <div id="full-ai-logs" class="space-y-3"></div>
+                </div>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- ÚJ MUNKA MODAL -->
+    <div id="project-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+        <div class="glass-card p-6 max-w-md w-full space-y-4">
+            <h3 class="text-lg font-bold">Új munka rögzítése</h3>
+            <form id="project-form" class="space-y-3">
+                <input type="text" id="p-client" placeholder="Ügyfél neve *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <input type="text" id="p-service" placeholder="Szolgáltatás (pl. Tetőmosás, Napelem) *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <input type="text" id="p-address" placeholder="Helyszín / Cím" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="number" id="p-price" placeholder="Várható ár (Ft)" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                    <select id="p-status" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                        <option value="Érdeklődés">Érdeklődés</option>
+                        <option value="Árajánlat kiküldve">Árajánlat kiküldve</option>
+                        <option value="Ütemezve">Ütemezve</option>
+                        <option value="Folyamatban">Folyamatban</option>
+                        <option value="Kész / Számlázandó">Kész / Számlázandó</option>
+                    </select>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('project-modal')" class="px-4 py-2 bg-slate-800 rounded-lg text-sm">Mégse</button>
+                    <button type="submit" class="px-4 py-2 bg-teal-600 rounded-lg text-sm font-semibold">Mentés</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ÚJ PÉNZÜGYI TÉTEL MODAL -->
+    <div id="finance-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+        <div class="glass-card p-6 max-w-md w-full space-y-4">
+            <h3 class="text-lg font-bold">Pénzügyi tétel rögzítése</h3>
+            <form id="finance-form" class="space-y-3">
+                <select id="f-type" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                    <option value="expense">Kiadás (-)</option>
+                    <option value="income">Bevétel (+)</option>
+                </select>
+                <input type="text" id="f-category" placeholder="Kategória (pl. Üzemanyag, Vegyszer, Munkadíj) *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <input type="number" id="f-amount" placeholder="Összeg (Ft) *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <input type="text" id="f-desc" placeholder="Megjegyzés" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('finance-modal')" class="px-4 py-2 bg-slate-800 rounded-lg text-sm">Mégse</button>
+                    <button type="submit" class="px-4 py-2 bg-teal-600 rounded-lg text-sm font-semibold">Mentés</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ÚJ ESZKÖZ MODAL -->
+    <div id="asset-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+        <div class="glass-card p-6 max-w-md w-full space-y-4">
+            <h3 class="text-lg font-bold">Új eszköz felvétele</h3>
+            <form id="asset-form" class="space-y-3">
+                <input type="text" id="a-code" placeholder="Azonosító (pl. GEP-005) *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <input type="text" id="a-name" placeholder="Eszköz neve *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <select id="a-status" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                    <option value="Üzemképes">Üzemképes</option>
+                    <option value="Karbantartásra vár">Karbantartásra vár</option>
+                    <option value="Szervizben">Szervizben</option>
+                </select>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('asset-modal')" class="px-4 py-2 bg-slate-800 rounded-lg text-sm">Mégse</button>
+                    <button type="submit" class="px-4 py-2 bg-teal-600 rounded-lg text-sm font-semibold">Mentés</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // === KONFIGURÁCIÓ ===
+        const SUPABASE_URL = 'https://sgalihaphhgeirzlrszc.supabase.co';
+        const SUPABASE_ANON_KEY = 'IDE_MASOLD_AZ_ANON_PUBLIC_KULCSOT';
+        const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        // PWA Service Worker & Telepítés
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            document.getElementById('install-btn').classList.remove('hidden');
+        });
+        document.getElementById('install-btn').addEventListener('click', async () => {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                deferredPrompt = null;
+            }
+        });
+
+        // Autentikáció
+        async function checkAuth() {
+            const { data: { session } } = await sb.auth.getSession();
+            if (session) {
+                document.getElementById('auth-screen').classList.add('hidden');
+                document.getElementById('app-screen').classList.remove('hidden');
+                document.getElementById('user-display').textContent = session.user.email;
+                loadAllData();
+            }
+        }
+
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+            const { error } = await sb.auth.signInWithPassword({ email, password });
+            if (error) {
+                const errEl = document.getElementById('login-error');
+                errEl.textContent = 'Hibás belépési adatok: ' + error.message;
+                errEl.classList.remove('hidden');
+            } else {
+                checkAuth();
+            }
+        });
+
+        async function logout() {
+            await sb.auth.signOut();
+            location.reload();
+        }
+
+        // Adatok betöltése
+        async function loadAllData() {
+            const [projectsRes, financesRes, assetsRes, logsRes] = await Promise.all([
+                sb.from('nerox_projects').select('*').order('created_at', { ascending: false }),
+                sb.from('nerox_finances').select('*').order('transaction_date', { ascending: false }),
+                sb.from('nerox_assets').select('*').order('asset_code', { ascending: true }),
+                sb.from('nerox_ai_logs').select('*').order('created_at', { ascending: false }).limit(20)
+            ]);
+
+            renderProjects(projectsRes.data || []);
+            renderFinances(financesRes.data || []);
+            renderAssets(assetsRes.data || []);
+            renderLogs(logsRes.data || []);
+        }
+
+        function renderProjects(projects) {
+            const active = projects.filter(p => p.status !== 'Lezárva');
+            const quotes = projects.filter(p => p.status === 'Árajánlat kiküldve');
+            document.getElementById('kpi-active-projects').textContent = active.length + ' db';
+            document.getElementById('kpi-open-quotes').textContent = quotes.length + ' függő ajánlat';
+
+            const html = projects.map(p => `
+                <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex justify-between items-center">
+                    <div>
+                        <div class="font-semibold text-white">${p.client_name} – ${p.service_type}</div>
+                        <div class="text-xs text-slate-400">${p.address || 'Nincs cím'} • <span class="text-teal-400">${p.status}</span></div>
+                    </div>
+                    <div class="text-right font-bold text-slate-200">${Number(p.estimated_price).toLocaleString('hu-HU')} Ft</div>
+                </div>
+            `).join('') || '<p class="text-slate-500 text-sm">Még nincs rögzített munka.</p>';
+
+            document.getElementById('overview-projects-list').innerHTML = html;
+            document.getElementById('full-projects-list').innerHTML = html;
+        }
+
+        function renderFinances(finances) {
+            let income = 0, expense = 0;
+            finances.forEach(f => {
+                if (f.type === 'income') income += Number(f.amount);
+                else expense += Number(f.amount);
+            });
+            const balance = income - expense;
+            document.getElementById('kpi-balance').textContent = balance.toLocaleString('hu-HU') + ' Ft';
+            document.getElementById('kpi-income-expense').textContent = `+${income.toLocaleString('hu-HU')} / -${expense.toLocaleString('hu-HU')} Ft`;
+
+            document.getElementById('finances-table-body').innerHTML = finances.map(f => `
+                <tr>
+                    <td class="p-3 text-slate-400">${f.transaction_date}</td>
+                    <td class="p-3 font-medium">${f.category}</td>
+                    <td class="p-3 text-slate-300">${f.description || '-'}</td>
+                    <td class="p-3 text-slate-400">${f.payment_method}</td>
+                    <td class="p-3 text-right font-bold ${f.type === 'income' ? 'text-emerald-400' : 'text-rose-400'}">
+                        ${f.type === 'income' ? '+' : '-'}${Number(f.amount).toLocaleString('hu-HU')} Ft
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderAssets(assets) {
+            const ok = assets.filter(a => a.status === 'Üzemképes').length;
+            const warn = assets.filter(a => a.status !== 'Üzemképes').length;
+            document.getElementById('kpi-assets-ok').textContent = ok + ' üzemképes';
+            document.getElementById('kpi-assets-warn').textContent = warn + ' figyelmet igényel';
+
+            document.getElementById('full-assets-list').innerHTML = assets.map(a => `
+                <div class="glass-card p-4">
+                    <div class="flex justify-between items-start">
+                        <span class="px-2 py-0.5 bg-slate-800 text-teal-400 font-mono text-xs rounded">${a.asset_code}</span>
+                        <span class="text-xs px-2 py-0.5 rounded ${a.status === 'Üzemképes' ? 'bg-emerald-950 text-emerald-400' : 'bg-amber-950 text-amber-400'}">${a.status}</span>
+                    </div>
+                    <div class="font-bold mt-2">${a.name}</div>
+                    <div class="text-xs text-slate-400 mt-1">Üzemóra: ${a.operating_hours || 0} óra</div>
+                </div>
+            `).join('');
+        }
+
+        function renderLogs(logs) {
+            const alerts = logs.filter(l => l.log_type === 'alert' && !l.is_resolved);
+            document.getElementById('top-alert-text').textContent = alerts.length > 0
+                ? alerts[0].message
+                : 'Minden rendszer és gép üzemkész. Nincs aktív riasztás.';
+
+            const html = logs.map(l => `
+                <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex items-start gap-3">
+                    <span class="px-2 py-0.5 rounded text-xs font-bold ${l.agent_name === 'Yarvis' ? 'bg-teal-900 text-teal-300' : 'bg-purple-900 text-purple-300'}">
+                        ${l.agent_name}
+                    </span>
+                    <div class="flex-1 text-xs md:text-sm text-slate-200">${l.message}</div>
+                </div>
+            `).join('');
+
+            document.getElementById('overview-ai-logs').innerHTML = html;
+            document.getElementById('full-ai-logs').innerHTML = html;
+        }
+
+        // Űrlap mentések
+        document.getElementById('project-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            await sb.from('nerox_projects').insert([{
+                client_name: document.getElementById('p-client').value,
+                service_type: document.getElementById('p-service').value,
+                address: document.getElementById('p-address').value,
+                estimated_price: document.getElementById('p-price').value || 0,
+                status: document.getElementById('p-status').value
+            }]);
+            closeModal('project-modal');
+            e.target.reset();
+            loadAllData();
+        });
+
+        document.getElementById('finance-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            await sb.from('nerox_finances').insert([{
+                type: document.getElementById('f-type').value,
+                category: document.getElementById('f-category').value,
+                amount: document.getElementById('f-amount').value,
+                description: document.getElementById('f-desc').value
+            }]);
+            closeModal('finance-modal');
+            e.target.reset();
+            loadAllData();
+        });
+
+        document.getElementById('asset-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            await sb.from('nerox_assets').insert([{
+                asset_code: document.getElementById('a-code').value,
+                name: document.getElementById('a-name').value,
+                status: document.getElementById('a-status').value
+            }]);
+            closeModal('asset-modal');
+            e.target.reset();
+            loadAllData();
+        });
+
+        // Navigáció és Modalok
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-section').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('nav-active', 'text-white'));
+            document.getElementById('section-' + tab).classList.remove('hidden');
+            document.getElementById('tab-' + tab).classList.add('nav-active');
+        }
+        function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+        checkAuth();
+    </script>
+</body>
+</html>
