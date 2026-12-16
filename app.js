@@ -432,37 +432,6 @@ function createProjectCardHtml(p) {
         </div>
     `;
 }
-    const mapLink = p.address ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-teal-400 hover:text-teal-300 ml-1.5 transition text-xs" title="Navigáció Google Térképen"><i class="fa-solid fa-map-location-dot"></i> Térkép</a>` : '';
-    const currIdx = PROJECT_STAGES.indexOf(p.status);
-    const nextStatus = (currIdx >= 0 && currIdx < PROJECT_STAGES.length - 1) ? PROJECT_STAGES[currIdx + 1] : null;
-    const advanceBtn = nextStatus
-        ? `<button onclick="advanceProjectStatus('${p.id}', '${p.status}')" class="text-xs px-2 py-1 bg-teal-600/30 hover:bg-teal-600/50 text-teal-300 border border-teal-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Léptetés a következő státuszba: ${nextStatus}"><span>${nextStatus}</span> <i class="fa-solid fa-arrow-right text-[10px]"></i></button>`
-        : `<span class="text-xs px-2 py-1 bg-emerald-950/40 text-emerald-400 border border-emerald-500/30 rounded whitespace-nowrap"><i class="fa-solid fa-check mr-1"></i>Lezárt</span>`;
-    return `
-        <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex flex-col sm:flex-row justify-between sm:items-center gap-3">
-            <div class="min-w-0 flex-1">
-                <div class="font-semibold text-white truncate">${p.client_name} – ${p.service_type}</div>
-                <div class="text-xs text-slate-400 flex items-center flex-wrap gap-1 mt-0.5">
-                    <span class="truncate max-w-[200px] sm:max-w-xs">${p.address || 'Nincs cím megadva'}</span>
-                    ${mapLink}
-                </div>
-            </div>
-            <div class="flex items-center flex-wrap sm:flex-nowrap gap-2 flex-shrink-0">
-                ${advanceBtn}
-                <select onchange="updateProjectStatus('${p.id}', this.value)" class="text-xs bg-slate-800 border border-slate-700 text-teal-300 rounded px-2 py-1 cursor-pointer focus:outline-none focus:border-teal-500">
-                    ${PROJECT_STAGES.map(s => '<option value="' + s + '" ' + (p.status === s ? 'selected' : '') + '>' + s + '</option>').join('')}
-                </select>
-                <button onclick="bookProjectAsIncome('${p.id}')" class="text-xs px-2 py-1 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border border-emerald-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Összeg könyvelése bevételként"><i class="fa-solid fa-coins"></i><span>Könyvel</span></button>
-                <button onclick="generateProjectTig('${p.id}')" class="text-xs px-2 py-1 bg-blue-600/30 hover:bg-blue-600/50 text-blue-300 border border-blue-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Teljesítésigazolás és Jegyzőkönyv generálása / nyomtatása"><i class="fa-solid fa-file-contract"></i><span>TIG</span></button>
-                <button onclick="openProjectPhotosModal('${p.id}', '${(p.client_name || '').replace(/'/g, "\\'")}')" class="text-xs px-2 py-1 bg-purple-600/30 hover:bg-purple-600/50 text-purple-300 border border-purple-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Munkához tartozó fotók (Előtte/Utána)"><i class="fa-solid fa-camera"></i><span>Fotók</span></button>
-                <div class="text-right font-bold text-slate-200 whitespace-nowrap text-xs md:text-sm">${Number(p.estimated_price).toLocaleString('hu-HU')} Ft</div>
-                <button onclick="deleteProject('${p.id}', '${(p.client_name || '').replace(/'/g, "\\'")}')" class="text-slate-500 hover:text-rose-400 p-1 text-xs transition cursor-pointer" title="Munka törlése">
-                    <i class="fa-solid fa-trash-can"></i>
-                </button>
-            </div>
-        </div>
-    `;
-}
 
 async function advanceProjectStatus(id, currentStatus) {
     const idx = PROJECT_STAGES.indexOf(currentStatus);
