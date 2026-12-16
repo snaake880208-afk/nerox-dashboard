@@ -388,11 +388,114 @@ function _unused_old_renderFinances(finances) {
     `).join('');
 }
 
+let cachedAssets = [];
+let assetFilterStatus = 'all';
+let assetSearchQuery = '';
+
+function ensureAssetFilters() {
+    const list = document.getElementById('full-assets-list');
+    if (!list || document.getElementById('assets-filter-container')) return;
+
+    const filterBar = document.createElement('div');
+    filterBar.id = 'assets-filter-container';
+    filterBar.className = 'flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between mb-3 col-span-full';
+    filterBar.innerHTML = `
+        <div class="relative flex-1">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-500 text-xs"></i>
+            <input type="text" id="asset-search-input" oninput="onAssetSearch(this.value)" placeholder="Keresés gép nevére, kódjára (pl. GEP-001)..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs md:text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-teal-500">
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto text-xs pb-1 sm:pb-0">
+            <button onclick="setAssetStatusFilter('all')" class="asset-filter-btn px-2.5 py-1.5 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap" data-status="all">Mind</button>
+            <button onclick="setAssetStatusFilter('Üzemképes')" class="asset-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="Üzemképes"><i class="fa-solid fa-check text-emerald-400 mr-1"></i>Üzemképes</button>
+            <button onclick="setAssetStatusFilter('attention')" class="asset-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="attention"><i class="fa-solid fa-triangle-exclamation text-amber-400 mr-1"></i>Figyelmet igényel</button>
+            <button onclick="setAssetStatusFilter('Szervizben')" class="asset-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="Szervizben"><i class="fa-solid fa-wrench text-rose-400 mr-1"></i>Szervizben</button>
+        </div>
+    `;
+    list.parentNode.insertBefore(filterBar, list);
+}
+
+function onAssetSearch(val) {
+    assetSearchQuery = (val || '').toLowerCase().trim();
+    renderFilteredAssets();
+}
+
+function setAssetStatusFilter(status) {
+    assetFilterStatus = status;
+    document.querySelectorAll('.asset-filter-btn').forEach(btn => {
+        if (btn.getAttribute('data-status') === status) {
+            btn.className = 'asset-filter-btn px-2.5 py-1.5 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap';
+        } else {
+            btn.className = 'asset-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap';
+        }
+    });
+    renderFilteredAssets();
+}
+
+function renderFilteredAssets() {
+    let filtered = cachedAssets;
+    if (assetFilterStatus === 'attention') {
+        filtered = filtered.filter(a => a.status !== 'Üzemképes');
+    } else if (assetFilterStatus !== 'all') {
+        filtered = filtered.filter(a => a.status === assetFilterStatus);
+    }
+
+    if (assetSearchQuery) {
+        filtered = filtered.filter(a =>
+            (a.name && a.name.toLowerCase().includes(assetSearchQuery)) ||
+            (a.asset_code && a.asset_code.toLowerCase().includes(assetSearchQuery))
+        );
+    }
+
+    const container = document.getElementById('full-assets-list');
+    if (!container) return;
+
+    if (!filtered.length) {
+        container.innerHTML = '<p class="text-slate-500 text-sm col-span-full py-4 text-center">Nincs a keresésnek megfelelő gép vagy eszköz.</p>';
+        return;
+    }
+
+    container.innerHTML = filtered.map(a => {
+        const statusColor = a.status === 'Üzemképes' 
+            ? 'border-emerald-500/50 text-emerald-400 bg-emerald-950/40' 
+            : (a.status === 'Szervizben' ? 'border-rose-500/50 text-rose-400 bg-rose-950/40' : 'border-amber-500/50 text-amber-400 bg-amber-950/40');
+        return `
+        <div class="glass-card p-4 flex flex-col justify-between">
+            <div>
+                <div class="flex justify-between items-center gap-2">
+                    <span class="px-2 py-0.5 bg-slate-800 text-teal-400 font-mono text-xs rounded">${a.asset_code}</span>
+                    <div class="flex items-center gap-1.5">
+                        <select onchange="updateAssetStatus('${a.id}', this.value, '${a.asset_code}')" class="text-xs border rounded px-1.5 py-0.5 cursor-pointer focus:outline-none ${statusColor}">
+                            ${['Üzemképes', 'Karbantartásra vár', 'Szervizben'].map(s => '<option value="' + s + '" ' + (a.status === s ? 'selected' : '') + ' class="bg-slate-900 text-slate-200">' + s + '</option>').join('')}
+                        </select>
+                        <button onclick="deleteAsset('${a.id}', '${a.asset_code}')" class="text-slate-500 hover:text-rose-400 p-1 text-xs transition cursor-pointer" title="Eszköz törlése">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="font-bold mt-2 text-white">${a.name}</div>
+            </div>
+            <div class="flex justify-between items-center mt-3 pt-2 border-t border-slate-800">
+                <span class="text-xs text-slate-400">Üzemóra: <strong class="text-slate-200">${a.operating_hours || 0}</strong> óra</span>
+                <div class="flex items-center gap-1.5">
+                    <button onclick="incrementOperatingHours('${a.id}', ${(a.operating_hours || 0) + 1})" class="text-xs px-2 py-1 bg-teal-600/30 hover:bg-teal-600/50 text-teal-300 border border-teal-500/30 rounded transition cursor-pointer" title="+1 üzemóra">+1 óra</button>
+                    <button onclick="resetAssetMaintenance('${a.id}', '${a.asset_code}')" class="text-xs px-2 py-1 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border border-emerald-500/30 rounded transition cursor-pointer" title="Karbantartás kész: üzemóra nullázása és státusz üzemkészre állítása"><i class="fa-solid fa-wrench mr-1"></i>Szervizelve</button>
+                </div>
+            </div>
+        </div>
+    `;}).join('');
+}
+
 function renderAssets(assets) {
+    cachedAssets = assets;
+    ensureAssetFilters();
+
     const ok = assets.filter(a => a.status === 'Üzemképes').length;
     const warn = assets.filter(a => a.status !== 'Üzemképes').length;
     document.getElementById('kpi-assets-ok').textContent = ok + ' üzemképes';
     document.getElementById('kpi-assets-warn').textContent = warn + ' figyelmet igényel';
+
+    renderFilteredAssets();
+}
 
     document.getElementById('full-assets-list').innerHTML = assets.map(a => {
         const statusColor = a.status === 'Üzemképes' 
