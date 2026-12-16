@@ -662,6 +662,33 @@ function renderFilteredAssets() {
         const statusColor = a.status === 'Üzemképes' 
             ? 'border-emerald-500/50 text-emerald-400 bg-emerald-950/40' 
             : (a.status === 'Szervizben' ? 'border-rose-500/50 text-rose-400 bg-rose-950/40' : 'border-amber-500/50 text-amber-400 bg-amber-950/40');
+        
+        const interval = Number(a.service_interval_hours) > 0 ? Number(a.service_interval_hours) : 50;
+        const hours = Number(a.operating_hours) || 0;
+        const ratio = interval > 0 ? (hours / interval) : 0;
+        const percent = Math.round(ratio * 100);
+        const clampedWidth = Math.min(percent, 100);
+
+        let progressColor = 'bg-teal-500';
+        let progressTextColor = 'text-teal-400';
+        let alertBadge = '';
+
+        if (ratio >= 1) {
+            progressColor = 'bg-rose-500';
+            progressTextColor = 'text-rose-400';
+            alertBadge = `<div class="mt-2 px-2 py-1 bg-rose-950/60 border border-rose-500/50 text-rose-300 rounded text-xs font-semibold flex items-center gap-1.5 animate-pulse">
+                <i class="fa-solid fa-triangle-exclamation text-rose-400"></i>
+                <span>Szerviz esedékes! (${hours}/${interval} óra)</span>
+            </div>`;
+        } else if (ratio >= 0.8) {
+            progressColor = 'bg-amber-400';
+            progressTextColor = 'text-amber-400';
+            alertBadge = `<div class="mt-2 px-2 py-1 bg-amber-950/60 border border-amber-500/50 text-amber-300 rounded text-xs font-medium flex items-center gap-1.5">
+                <i class="fa-solid fa-circle-exclamation text-amber-400"></i>
+                <span>Szerviz hamarosan esedékes (${interval - hours} óra van hátra)</span>
+            </div>`;
+        }
+
         return `
         <div class="glass-card p-4 flex flex-col justify-between">
             <div>
@@ -677,11 +704,29 @@ function renderFilteredAssets() {
                     </div>
                 </div>
                 <div class="font-bold mt-2 text-white">${a.name}</div>
+
+                <div class="mt-3 pt-2.5 border-t border-slate-800/80">
+                    <div class="flex justify-between items-center text-xs mb-1">
+                        <span class="text-slate-400 flex items-center gap-1"><i class="fa-solid fa-clock-rotate-left text-[11px]"></i>Szervizintervallum:</span>
+                        <div class="flex items-center gap-1">
+                            <input type="number" min="1" value="${interval}" onchange="updateServiceInterval('${a.id}', this.value)" class="w-16 px-1.5 py-0.5 text-right bg-slate-900 border border-slate-700 rounded text-slate-200 text-xs focus:outline-none focus:border-teal-500" title="Szervizintervallum órában">
+                            <span class="text-slate-400 text-xs">óra</span>
+                        </div>
+                    </div>
+                    <div class="flex justify-between items-center text-xs text-slate-400 mb-1.5">
+                        <span>Üzemóra haladás: <strong class="${progressTextColor}">${hours} / ${interval} óra</strong></span>
+                        <span class="font-semibold ${progressTextColor}">${percent}%</span>
+                    </div>
+                    <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                        <div class="${progressColor} h-2 rounded-full transition-all duration-300" style="width: ${clampedWidth}%"></div>
+                    </div>
+                    ${alertBadge}
+                </div>
             </div>
             <div class="flex justify-between items-center mt-3 pt-2 border-t border-slate-800">
-                <span class="text-xs text-slate-400">Üzemóra: <strong class="text-slate-200">${a.operating_hours || 0}</strong> óra</span>
+                <span class="text-xs text-slate-400">Aktuális: <strong class="text-slate-200">${hours}</strong> óra</span>
                 <div class="flex items-center gap-1.5">
-                    <button onclick="incrementOperatingHours('${a.id}', ${(a.operating_hours || 0) + 1})" class="text-xs px-2 py-1 bg-teal-600/30 hover:bg-teal-600/50 text-teal-300 border border-teal-500/30 rounded transition cursor-pointer" title="+1 üzemóra">+1 óra</button>
+                    <button onclick="incrementOperatingHours('${a.id}', ${hours + 1})" class="text-xs px-2 py-1 bg-teal-600/30 hover:bg-teal-600/50 text-teal-300 border border-teal-500/30 rounded transition cursor-pointer" title="+1 üzemóra">+1 óra</button>
                     <button onclick="resetAssetMaintenance('${a.id}', '${a.asset_code}')" class="text-xs px-2 py-1 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border border-emerald-500/30 rounded transition cursor-pointer" title="Karbantartás kész: üzemóra nullázása és státusz üzemkészre állítása"><i class="fa-solid fa-wrench mr-1"></i>Szerviz kész (0 óra)</button>
                 </div>
             </div>
