@@ -194,7 +194,53 @@ function ensureFinanceFilters() {
             <button onclick="setFinanceTypeFilter('expense')" class="fin-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-type="expense"><i class="fa-solid fa-arrow-up mr-1 text-rose-400"></i>Kiadások</button>
         </div>
     `;
+    const btnWrap = filterBar.querySelector('.flex.items-center');
+    if (btnWrap) {
+        const expBtn = document.createElement('button');
+        expBtn.className = 'fin-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap';
+        expBtn.innerHTML = '<i class="fa-solid fa-file-csv mr-1 text-teal-400"></i>CSV';
+        expBtn.title = 'Aktuális pénzügyi lista exportálása CSV formátumban';
+        expBtn.onclick = exportFinancesCsv;
+        btnWrap.appendChild(expBtn);
+    }
     tableCard.parentNode.insertBefore(filterBar, tableCard);
+}
+
+function exportFinancesCsv() {
+    let data = cachedFinances;
+    if (financeFilterType !== 'all') {
+        data = data.filter(f => f.type === financeFilterType);
+    }
+    if (financeSearchQuery) {
+        data = data.filter(f =>
+            (f.category && f.category.toLowerCase().includes(financeSearchQuery)) ||
+            (f.description && f.description.toLowerCase().includes(financeSearchQuery)) ||
+            (f.payment_method && f.payment_method.toLowerCase().includes(financeSearchQuery))
+        );
+    }
+    if (!data.length) {
+        alert('Nincs exportálható tétel a megadott szűrési feltételekkel.');
+        return;
+    }
+    const header = ['Dátum', 'Típus', 'Kategória', 'Leírás', 'Fizetési mód', 'Összeg (Ft)'];
+    const rows = data.map(f => [
+        `"${f.transaction_date || ''}"`,
+        `"${f.type === 'income' ? 'Bevétel' : 'Kiadás'}"`,
+        `"${(f.category || '').replace(/"/g, '""')}"`,
+        `"${(f.description || '').replace(/"/g, '""')}"`,
+        `"${(f.payment_method || '').replace(/"/g, '""')}"`,
+        f.amount || 0
+    ]);
+    const csvContent = '\uFEFF' + [header.join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `nerox_penzugy_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
 }
 
 function onFinanceSearch(val) {
