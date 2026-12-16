@@ -335,6 +335,8 @@ function createProjectCardHtml(p) {
                 <select onchange="updateProjectStatus('${p.id}', this.value)" class="text-xs bg-slate-800 border border-slate-700 text-teal-300 rounded px-2 py-1 cursor-pointer focus:outline-none focus:border-teal-500">
                     ${PROJECT_STAGES.map(s => '<option value="' + s + '" ' + (p.status === s ? 'selected' : '') + '>' + s + '</option>').join('')}
                 </select>
+                <button onclick="bookProjectAsIncome('${p.id}')" class="text-xs px-2 py-1 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border border-emerald-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Összeg könyvelése bevételként"><i class="fa-solid fa-coins"></i><span>Könyvel</span></button>
+                <button onclick="generateProjectTig('${p.id}')" class="text-xs px-2 py-1 bg-blue-600/30 hover:bg-blue-600/50 text-blue-300 border border-blue-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Teljesítésigazolás és Jegyzőkönyv generálása / nyomtatása"><i class="fa-solid fa-file-contract"></i><span>TIG</span></button>
                 <div class="text-right font-bold text-slate-200 whitespace-nowrap text-xs md:text-sm">${Number(p.estimated_price).toLocaleString('hu-HU')} Ft</div>
                 <button onclick="deleteProject('${p.id}', '${(p.client_name || '').replace(/'/g, "\\'")}')" class="text-slate-500 hover:text-rose-400 p-1 text-xs transition cursor-pointer" title="Munka törlése">
                     <i class="fa-solid fa-trash-can"></i>
