@@ -108,23 +108,23 @@
                 <!-- ÁTTEKINTÉS TAB -->
                 <div id="section-overview" class="tab-section space-y-6">
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div class="glass-card p-4">
-                            <div class="text-slate-400 text-xs uppercase font-semibold">Aktív munkák</div>
+                        <div onclick="switchTab('projects')" class="glass-card p-4 cursor-pointer hover:border-teal-500/50 transition group" title="Ugrás a Munkák nézetre">
+                            <div class="text-slate-400 text-xs uppercase font-semibold group-hover:text-teal-400 transition">Aktív munkák</div>
                             <div class="text-2xl font-bold mt-1" id="kpi-active-projects">0 db</div>
                             <div class="text-xs text-teal-400 mt-1" id="kpi-open-quotes">0 függő ajánlat</div>
                         </div>
-                        <div class="glass-card p-4">
-                            <div class="text-slate-400 text-xs uppercase font-semibold">Nettó Egyenleg</div>
+                        <div onclick="switchTab('finances')" class="glass-card p-4 cursor-pointer hover:border-teal-500/50 transition group" title="Ugrás a Pénzügy nézetre">
+                            <div class="text-slate-400 text-xs uppercase font-semibold group-hover:text-teal-400 transition">Nettó Egyenleg</div>
                             <div class="text-2xl font-bold mt-1" id="kpi-balance">0 Ft</div>
                             <div class="text-xs text-slate-400 mt-1" id="kpi-income-expense">Bevétel / Kiadás</div>
                         </div>
-                        <div class="glass-card p-4">
-                            <div class="text-slate-400 text-xs uppercase font-semibold">Eszközpark</div>
+                        <div onclick="switchTab('assets')" class="glass-card p-4 cursor-pointer hover:border-teal-500/50 transition group" title="Ugrás az Eszközök nézetre">
+                            <div class="text-slate-400 text-xs uppercase font-semibold group-hover:text-teal-400 transition">Eszközpark</div>
                             <div class="text-2xl font-bold mt-1" id="kpi-assets-ok">0 üzemképes</div>
                             <div class="text-xs text-amber-400 mt-1" id="kpi-assets-warn">0 karbantartásra vár</div>
                         </div>
-                        <div class="glass-card p-4">
-                            <div class="text-slate-400 text-xs uppercase font-semibold">AI Felügyelet</div>
+                        <div onclick="switchTab('ai')" class="glass-card p-4 cursor-pointer hover:border-teal-500/50 transition group" title="Ugrás az AI felügyelet nézetre">
+                            <div class="text-slate-400 text-xs uppercase font-semibold group-hover:text-teal-400 transition">AI Felügyelet</div>
                             <div class="text-2xl font-bold mt-1 text-teal-400">Aktív</div>
                             <div class="text-xs text-slate-400 mt-1">Yarvis + Redqueen online</div>
                         </div>
