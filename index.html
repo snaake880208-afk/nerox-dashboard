@@ -261,6 +261,55 @@
                             <tbody id="finances-table-body" class="divide-y divide-slate-800"></tbody>
                         </table>
                     </div>
+
+                    <!-- TANKOLÁS & ÚTNYILVÁNTARTÁS KÁRTYA -->
+                    <div class="glass-card p-5 space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                            <div class="flex items-center gap-2">
+                                <i class="fa-solid fa-gas-pump text-teal-400 text-lg"></i>
+                                <h3 class="font-bold text-base text-white">Tankolás & Útnyilvántartás</h3>
+                            </div>
+                            <span class="text-xs text-slate-400">Üzemanyag & Menetnapló</span>
+                        </div>
+
+                        <form id="fuel-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-xs text-slate-400 mb-1">Jármű / Gép *</label>
+                                <select id="fuel-vehicle" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                                    <option value="Citroën Jumper">Citroën Jumper</option>
+                                    <option value="Güde Fuel 250">Güde Fuel 250</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-400 mb-1">Mennyiség (liter) *</label>
+                                <input type="number" id="fuel-liters" step="0.01" required placeholder="pl. 45.5" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-400 mb-1">Összeg (Ft) *</label>
+                                <input type="number" id="fuel-cost" required placeholder="pl. 28000" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-400 mb-1">Km-óra állás</label>
+                                <input type="number" id="fuel-mileage" placeholder="pl. 182450" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                            </div>
+                            <div class="sm:col-span-2 lg:col-span-1">
+                                <label class="block text-xs text-slate-400 mb-1">Útvonal / Megjegyzés</label>
+                                <input type="text" id="fuel-notes" placeholder="pl. Seregélyes - Székesfehérvár oda-vissza" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                            </div>
+                            <div class="flex items-end sm:col-span-2 lg:col-span-1">
+                                <button type="submit" class="w-full py-2 px-4 bg-teal-600 hover:bg-teal-500 text-white font-semibold rounded-lg text-sm transition">
+                                    <i class="fa-solid fa-plus mr-1"></i> Rögzítés
+                                </button>
+                            </div>
+                        </form>
+
+                        <div class="pt-4 border-t border-slate-800">
+                            <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Legutóbbi Tankolások & Menetek</h4>
+                            <div id="fuel-logs-list" class="space-y-2">
+                                <p class="text-slate-500 text-sm">Még nincs rögzített tankolás.</p>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- ESZKÖZÖK TAB -->
