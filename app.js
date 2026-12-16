@@ -172,7 +172,98 @@ function renderProjects(projects) {
     renderFilteredProjects();
 }
 
+let cachedFinances = [];
+let financeFilterType = 'all';
+let financeSearchQuery = '';
+
+function ensureFinanceFilters() {
+    const tableCard = document.querySelector('#section-finances .glass-card');
+    if (!tableCard || document.getElementById('finances-filter-container')) return;
+
+    const filterBar = document.createElement('div');
+    filterBar.id = 'finances-filter-container';
+    filterBar.className = 'flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between mb-3';
+    filterBar.innerHTML = `
+        <div class="relative flex-1">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-500 text-xs"></i>
+            <input type="text" id="finance-search-input" oninput="onFinanceSearch(this.value)" placeholder="Keresés kategóriára, leírásra, módra..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs md:text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-teal-500">
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto text-xs pb-1 sm:pb-0">
+            <button onclick="setFinanceTypeFilter('all')" class="fin-filter-btn px-2.5 py-1.5 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap" data-type="all">Mind</button>
+            <button onclick="setFinanceTypeFilter('income')" class="fin-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-type="income"><i class="fa-solid fa-arrow-down mr-1 text-emerald-400"></i>Bevételek</button>
+            <button onclick="setFinanceTypeFilter('expense')" class="fin-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-type="expense"><i class="fa-solid fa-arrow-up mr-1 text-rose-400"></i>Kiadások</button>
+        </div>
+    `;
+    tableCard.parentNode.insertBefore(filterBar, tableCard);
+}
+
+function onFinanceSearch(val) {
+    financeSearchQuery = (val || '').toLowerCase().trim();
+    renderFilteredFinances();
+}
+
+function setFinanceTypeFilter(type) {
+    financeFilterType = type;
+    document.querySelectorAll('.fin-filter-btn').forEach(btn => {
+        if (btn.getAttribute('data-type') === type) {
+            btn.className = 'fin-filter-btn px-2.5 py-1.5 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap';
+        } else {
+            btn.className = 'fin-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap';
+        }
+    });
+    renderFilteredFinances();
+}
+
+function renderFilteredFinances() {
+    let filtered = cachedFinances;
+    if (financeFilterType !== 'all') {
+        filtered = filtered.filter(f => f.type === financeFilterType);
+    }
+    if (financeSearchQuery) {
+        filtered = filtered.filter(f =>
+            (f.category && f.category.toLowerCase().includes(financeSearchQuery)) ||
+            (f.description && f.description.toLowerCase().includes(financeSearchQuery)) ||
+            (f.payment_method && f.payment_method.toLowerCase().includes(financeSearchQuery))
+        );
+    }
+
+    const tbody = document.getElementById('finances-table-body');
+    if (!tbody) return;
+    if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-slate-500 text-sm">Nincs a szűrésnek megfelelő pénzügyi tétel.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = filtered.map(f => `
+        <tr>
+            <td class="p-3 text-slate-400">${f.transaction_date || '-'}</td>
+            <td class="p-3 font-medium">${f.category}</td>
+            <td class="p-3 text-slate-300">${f.description || '-'}</td>
+            <td class="p-3 text-slate-400">${f.payment_method || '-'}</td>
+            <td class="p-3 text-right font-bold ${f.type === 'income' ? 'text-emerald-400' : 'text-rose-400'}">
+                ${f.type === 'income' ? '+' : '-'}${Number(f.amount).toLocaleString('hu-HU')} Ft
+            </td>
+        </tr>
+    `).join('');
+}
+
 function renderFinances(finances) {
+    cachedFinances = finances;
+    ensureFinanceFilters();
+
+    let income = 0, expense = 0;
+    finances.forEach(f => {
+        if (f.type === 'income') income += Number(f.amount);
+        else expense += Number(f.amount);
+    });
+    const balance = income - expense;
+    document.getElementById('kpi-balance').textContent = balance.toLocaleString('hu-HU') + ' Ft';
+    document.getElementById('kpi-income-expense').textContent = `+${income.toLocaleString('hu-HU')} / -${expense.toLocaleString('hu-HU')} Ft`;
+
+    renderFilteredFinances();
+}
+
+function _unused_old_renderFinances(finances) {
     let income = 0, expense = 0;
     finances.forEach(f => {
         if (f.type === 'income') income += Number(f.amount);
