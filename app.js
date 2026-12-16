@@ -77,9 +77,14 @@ function renderProjects(projects) {
         <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex justify-between items-center">
             <div>
                 <div class="font-semibold text-white">${p.client_name} – ${p.service_type}</div>
-                <div class="text-xs text-slate-400">${p.address || 'Nincs cím'} • <span class="text-teal-400">${p.status}</span></div>
+                <div class="text-xs text-slate-400">${p.address || 'Nincs cím'}</div>
             </div>
-            <div class="text-right font-bold text-slate-200">${Number(p.estimated_price).toLocaleString('hu-HU')} Ft</div>
+            <div class="flex items-center gap-2">
+                <select onchange="sb.from('nerox_projects').update({ status: this.value }).eq('id', '${p.id}').then(() => loadAllData())" class="text-xs bg-slate-800 border border-slate-700 text-teal-300 rounded px-2 py-1 cursor-pointer">
+                    ${['Érdeklődés', 'Árajánlat kiküldve', 'Ütemezve', 'Folyamatban', 'Kész / Számlázandó', 'Lezárva'].map(s => '<option value="' + s + '" ' + (p.status === s ? 'selected' : '') + '>' + s + '</option>').join('')}
+                </select>
+                <div class="text-right font-bold text-slate-200 whitespace-nowrap">${Number(p.estimated_price).toLocaleString('hu-HU')} Ft</div>
+            </div>
         </div>
     `).join('') || '<p class="text-slate-500 text-sm">Még nincs rögzített munka.</p>';
 
