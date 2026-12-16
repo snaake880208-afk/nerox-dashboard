@@ -355,13 +355,26 @@ function renderAssets(assets) {
     document.getElementById('kpi-assets-ok').textContent = ok + ' üzemképes';
     document.getElementById('kpi-assets-warn').textContent = warn + ' figyelmet igényel';
 
-    document.getElementById('full-assets-list').innerHTML = assets.map(a => `
-        <div class="glass-card p-4">
-            <div class="flex justify-between items-start">
-                <span class="px-2 py-0.5 bg-slate-800 text-teal-400 font-mono text-xs rounded">${a.asset_code}</span>
-                <span class="text-xs px-2 py-0.5 rounded ${a.status === 'Üzemképes' ? 'bg-emerald-950 text-emerald-400' : 'bg-amber-950 text-amber-400'}">${a.status}</span>
+    document.getElementById('full-assets-list').innerHTML = assets.map(a => {
+        const statusColor = a.status === 'Üzemképes' 
+            ? 'border-emerald-500/50 text-emerald-400 bg-emerald-950/40' 
+            : (a.status === 'Szervizben' ? 'border-rose-500/50 text-rose-400 bg-rose-950/40' : 'border-amber-500/50 text-amber-400 bg-amber-950/40');
+        return `
+        <div class="glass-card p-4 flex flex-col justify-between">
+            <div>
+                <div class="flex justify-between items-center gap-2">
+                    <span class="px-2 py-0.5 bg-slate-800 text-teal-400 font-mono text-xs rounded">${a.asset_code}</span>
+                    <div class="flex items-center gap-1.5">
+                        <select onchange="updateAssetStatus('${a.id}', this.value, '${a.asset_code}')" class="text-xs border rounded px-1.5 py-0.5 cursor-pointer focus:outline-none ${statusColor}">
+                            ${['Üzemképes', 'Karbantartásra vár', 'Szervizben'].map(s => '<option value="' + s + '" ' + (a.status === s ? 'selected' : '') + ' class="bg-slate-900 text-slate-200">' + s + '</option>').join('')}
+                        </select>
+                        <button onclick="deleteAsset('${a.id}', '${a.asset_code}')" class="text-slate-500 hover:text-rose-400 p-1 text-xs transition cursor-pointer" title="Eszköz törlése">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="font-bold mt-2 text-white">${a.name}</div>
             </div>
-            <div class="font-bold mt-2">${a.name}</div>
             <div class="flex justify-between items-center mt-3 pt-2 border-t border-slate-800">
                 <span class="text-xs text-slate-400">Üzemóra: <strong class="text-slate-200">${a.operating_hours || 0}</strong> óra</span>
                 <div class="flex items-center gap-1.5">
@@ -370,7 +383,33 @@ function renderAssets(assets) {
                 </div>
             </div>
         </div>
-    `).join('');
+    `;}).join('');
+}
+
+async function updateAssetStatus(id, newStatus, assetCode) {
+    const { error } = await sb.from('nerox_assets').update({ status: newStatus }).eq('id', id);
+    if (error) {
+        alert('Hiba a gép státuszának mentésekor: ' + error.message);
+    } else {
+        if (newStatus !== 'Üzemképes') {
+            await sb.from('nerox_ai_logs').insert([{
+                agent_name: 'Yarvis',
+                log_type: 'alert',
+                message: `${assetCode} státusza módosult: ${newStatus}. Szerviz vagy karbantartás szükséges!`
+            }]);
+        }
+        loadAllData();
+    }
+}
+
+async function deleteAsset(id, assetCode) {
+    if (!confirm(`Biztosan törölni szeretnéd a(z) ${assetCode} eszközt az adatbázisból?`)) return;
+    const { error } = await sb.from('nerox_assets').delete().eq('id', id);
+    if (error) {
+        alert('Hiba az eszköz törlésekor: ' + error.message);
+    } else {
+        loadAllData();
+    }
 }
 
 async function incrementOperatingHours(id, newHours) {
