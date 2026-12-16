@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="hu" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nerox Kft. – Céges Irányítópult</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0f172a">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- BEJELENTKEZŐ KÉPERNYŐ -->
+    <div id="auth-screen" class="fixed inset-0 bg-slate-950 flex items-center justify-center p-4 z-50">
+        <div class="glass-card p-8 max-w-md w-full shadow-2xl">
+            <div class="flex items-center gap-3 mb-6">
+                <div class="w-10 h-10 rounded-lg bg-teal-600 flex items-center justify-center text-xl font-bold">N</div>
+                <div>
+                    <h1 class="text-xl font-bold text-white">NEROX IRÁNYÍTÓPULT</h1>
+                    <p class="text-xs text-slate-400">Yarvis & Redqueen Felügyelt Rendszer</p>
+                </div>
+            </div>
+            <form id="login-form" class="space-y-4">
+                <div>
+                    <label class="block text-sm text-slate-300 mb-1">E-mail cím</label>
+                    <input type="email" id="login-email" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-teal-500">
+                </div>
+                <div>
+                    <label class="block text-sm text-slate-300 mb-1">Jelszó</label>
+                    <input type="password" id="login-password" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-teal-500">
+                </div>
+                <p id="login-error" class="text-red-400 text-sm hidden"></p>
+                <button type="submit" class="w-full py-2.5 bg-teal-600 hover:bg-teal-500 text-white font-semibold rounded-lg transition">
+                    Belépés a rendszerbe
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- FŐ ALKALMAZÁS -->
+    <div id="app-screen" class="hidden flex-1 flex flex-col">
+        <!-- YARVIS WATCHDOG SÁV -->
+        <div id="watchdog-banner" class="bg-amber-950/80 border-b border-amber-700/50 px-4 py-2 text-xs md:text-sm flex items-center justify-between">
+            <div class="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
+                <span class="px-2 py-0.5 bg-teal-600 text-white font-bold rounded text-xs">YARVIS WATCHDOG</span>
+                <span id="top-alert-text" class="text-amber-200">Rendszer ellenőrzése folyamatban...</span>
+            </div>
+            <button onclick="loadAllData()" class="text-slate-300 hover:text-white ml-2" title="Frissítés">
+                <i class="fa-solid fa-rotate-right"></i>
+            </button>
+        </div>
+
+        <!-- FEJLÉC -->
+        <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-lg bg-teal-600 flex items-center justify-center font-bold text-lg">N</div>
+                <div>
+                    <h1 class="font-bold text-base md:text-lg leading-tight">CÉGES IRÁNYÍTÓPULT</h1>
+                    <p class="text-xs text-slate-400" id="user-display">Bejelentkezve</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="openModal('project-modal')" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white text-xs md:text-sm font-medium rounded-lg">
+                    <i class="fa-solid fa-plus mr-1"></i> Új munka
+                </button>
+                <button onclick="openModal('finance-modal')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs md:text-sm font-medium rounded-lg">
+                    <i class="fa-solid fa-coins mr-1"></i> Pénzügy
+                </button>
+                <button id="install-btn" class="hidden px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs md:text-sm font-medium rounded-lg">
+                    <i class="fa-solid fa-download mr-1"></i> Telepítés
+                </button>
+                <button onclick="logout()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-red-900/60 text-slate-300 rounded-lg text-xs" title="Kilépés">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- OLDALSÁV + TARTALOM -->
+        <div class="flex-1 flex flex-col md:flex-row">
+            <!-- MENÜ -->
+            <nav class="bg-slate-900/60 border-b md:border-b-0 md:border-r border-slate-800 p-2 md:w-56 flex md:flex-col gap-1 overflow-x-auto">
+                <button onclick="switchTab('overview')" id="tab-overview" class="nav-btn nav-active flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-chart-pie w-4"></i> Áttekintés
+                </button>
+                <button onclick="switchTab('projects')" id="tab-projects" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-briefcase w-4"></i> Munkák
+                </button>
+                <button onclick="switchTab('finances')" id="tab-finances" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-wallet w-4"></i> Pénzügy
+                </button>
+                <button onclick="switchTab('assets')" id="tab-assets" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-gears w-4"></i> Eszközök
+                </button>
+                <button onclick="switchTab('ai')" id="tab-ai" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-robot w-4"></i> Yarvis & Redqueen
+                </button>
+                <button onclick="switchTab('compliance')" id="tab-compliance" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-shield-halved w-4"></i> Megfelelés (Aegis)
+                </button>
+            </nav>
+
+            <!-- FŐ TARTALOMTERÜLET -->
+            <main class="flex-1 p-4 md:p-6 overflow-y-auto space-y-6">
+                
+                <!-- ÁTTEKINTÉS TAB -->
+                <div id="section-overview" class="tab-section space-y-6">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="glass-card p-4">
+                            <div class="text-slate-400 text-xs uppercase font-semibold">Aktív munkák</div>
+                            <div class="text-2xl font-bold mt-1" id="kpi-active-projects">0 db</div>
+                            <div class="text-xs text-teal-400 mt-1" id="kpi-open-quotes">0 függő ajánlat</div>
+                        </div>
+                        <div class="glass-card p-4">
+                            <div class="text-slate-400 text-xs uppercase font-semibold">Nettó Egyenleg</div>
+                            <div class="text-2xl font-bold mt-1" id="kpi-balance">0 Ft</div>
+                            <div class="text-xs text-slate-400 mt-1" id="kpi-income-expense">Bevétel / Kiadás</div>
+                        </div>
+                        <div class="glass-card p-4">
+                            <div class="text-slate-400 text-xs uppercase font-semibold">Eszközpark</div>
+                            <div class="text-2xl font-bold mt-1" id="kpi-assets-ok">0 üzemképes</div>
+                            <div class="text-xs text-amber-400 mt-1" id="kpi-assets-warn">0 karbantartásra vár</div>
+                        </div>
+                        <div class="glass-card p-4">
+                            <div class="text-slate-400 text-xs uppercase font-semibold">AI Felügyelet</div>
+                            <div class="text-2xl font-bold mt-1 text-teal-400">Aktív</div>
+                            <div class="text-xs text-slate-400 mt-1">Yarvis + Redqueen online</div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <!-- LEGUTÓBBI MUNKÁK -->
+                        <div class="glass-card p-4">
+                            <div class="flex justify-between items-center mb-3">
+                                <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300">Aktív Munkák & Projektek</h2>
+                                <button onclick="switchTab('projects')" class="text-xs text-teal-400 hover:underline">Összes</button>
+                            </div>
+                            <div id="overview-projects-list" class="space-y-2.5 text-sm"></div>
+                        </div>
+
+                        <!-- AI NAPLÓ -->
+                        <div class="glass-card p-4">
+                            <div class="flex justify-between items-center mb-3">
+                                <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300">Yarvis & Redqueen Napló</h2>
+                                <button onclick="switchTab('ai')" class="text-xs text-teal-400 hover:underline">Részletek</button>
+                            </div>
+                            <div id="overview-ai-logs" class="space-y-2.5 text-sm"></div>
+                        </div>
+                    </div>
+
+                    <!-- GOOGLE DRIVE DOKUMENTUMFIGYELŐ KÁRTYA -->
+                    <div class="glass-card p-5">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xl">📂</span>
+                                <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Google Drive Dokumentumfigyelő</h2>
+                            </div>
+                            <span class="text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                                Automatikus szinkron
+                            </span>
+                        </div>
+                        <div id="drive-logs-list" class="space-y-3">
+                            <p class="text-slate-500 text-sm">Még nincs rögzített Google Drive elemzés.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MUNKÁK TAB -->
+                <div id="section-projects" class="tab-section hidden space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h2 class="text-lg font-bold">Munkák és Projektek kezelése</h2>
+                        <button onclick="openModal('project-modal')" class="px-3 py-1.5 bg-teal-600 rounded-lg text-sm font-medium">+ Új munka</button>
+                    </div>
+                    <div id="full-projects-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                </div>
+
+                <!-- PÉNZÜGY TAB -->
+                <div id="section-finances" class="tab-section hidden space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h2 class="text-lg font-bold">Pénzügyi napló (Cash-Flow)</h2>
+                        <button onclick="openModal('finance-modal')" class="px-3 py-1.5 bg-teal-600 rounded-lg text-sm font-medium">+ Tétel rögzítése</button>
+                    </div>
+                    <div class="glass-card overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="border-b border-slate-700 text-slate-400 text-xs uppercase">
+                                <tr>
+                                    <th class="p-3">Dátum</th>
+                                    <th class="p-3">Kategória</th>
+                                    <th class="p-3">Leírás</th>
+                                    <th class="p-3">Mód</th>
+                                    <th class="p-3 text-right">Összeg</th>
+                                </tr>
+                            </thead>
+                            <tbody id="finances-table-body" class="divide-y divide-slate-800"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ESZKÖZÖK TAB -->
+                <div id="section-assets" class="tab-section hidden space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h2 class="text-lg font-bold">Eszközpark és Flotta (GEP-001+)</h2>
+                        <button onclick="openModal('asset-modal')" class="px-3 py-1.5 bg-teal-600 rounded-lg text-sm font-medium">+ Új eszköz</button>
+                    </div>
+                    <div id="full-assets-list" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+                </div>
+
+                <!-- YARVIS & REDQUEEN TAB -->
+                <div id="section-ai" class="tab-section hidden space-y-4">
+                    <h2 class="text-lg font-bold">Yarvis & Redqueen Felügyeleti Központ</h2>
+                    <div id="full-ai-logs" class="space-y-3"></div>
+                </div>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- ÚJ MUNKA MODAL -->
+    <div id="project-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+        <div class="glass-card p-6 max-w-md w-full space-y-4">
+            <h3 class="text-lg font-bold">Új munka rögzítése</h3>
+            <form id="project-form" class="space-y-3">
+                <input type="text" id="p-client" placeholder="Ügyfél neve *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <input type="text" id="p-service" placeholder="Szolgáltatás (pl. Tetőmosás, Napelem) *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <input type="text" id="p-address" placeholder="Helyszín / Cím" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="number" id="p-price" placeholder="Várható ár (Ft)" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                    <select id="p-status" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                        <option value="Érdeklődés">Érdeklődés</option>
+                        <option value="Árajánlat kiküldve">Árajánlat kiküldve</option>
+                        <option value="Ütemezve">Ütemezve</option>
+                        <option value="Folyamatban">Folyamatban</option>
+                        <option value="Kész / Számlázandó">Kész / Számlázandó</option>
+                    </select>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('project-modal')" class="px-4 py-2 bg-slate-800 rounded-lg text-sm">Mégse</button>
+                    <button type="submit" class="px-4 py-2 bg-teal-600 rounded-lg text-sm font-semibold">Mentés</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ÚJ PÉNZÜGYI TÉTEL MODAL -->
+    <div id="finance-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+        <div class="glass-card p-6 max-w-md w-full space-y-4">
+            <h3 class="text-lg font-bold">Pénzügyi tétel rögzítése</h3>
+            <form id="finance-form" class="space-y-3">
+                <select id="f-type" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                    <option value="expense">Kiadás (-)</option>
+                    <option value="income">Bevétel (+)</option>
+                </select>
+                <input type="text" id="f-category" placeholder="Kategória (pl. Üzemanyag, Vegyszer, Munkadíj) *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <input type="number" id="f-amount" placeholder="Összeg (Ft) *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <input type="text" id="f-desc" placeholder="Megjegyzés" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('finance-modal')" class="px-4 py-2 bg-slate-800 rounded-lg text-sm">Mégse</button>
+                    <button type="submit" class="px-4 py-2 bg-teal-600 rounded-lg text-sm font-semibold">Mentés</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ÚJ ESZKÖZ MODAL -->
+    <div id="asset-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+        <div class="glass-card p-6 max-w-md w-full space-y-4">
+            <h3 class="text-lg font-bold">Új eszköz felvétele</h3>
+            <form id="asset-form" class="space-y-3">
+                <input type="text" id="a-code" placeholder="Azonosító (pl. GEP-005) *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <input type="text" id="a-name" placeholder="Eszköz neve *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <select id="a-status" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                    <option value="Üzemképes">Üzemképes</option>
+                    <option value="Karbantartásra vár">Karbantartásra vár</option>
+                    <option value="Szervizben">Szervizben</option>
+                </select>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('asset-modal')" class="px-4 py-2 bg-slate-800 rounded-lg text-sm">Mégse</button>
+                    <button type="submit" class="px-4 py-2 bg-teal-600 rounded-lg text-sm font-semibold">Mentés</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
