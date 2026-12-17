@@ -275,6 +275,47 @@ function renderCompliance(tasks, logs) {
     const doneContainer = document.getElementById('compliance-done-list');
     if (!openContainer || !doneContainer) return;
 
+    // 1. Legutóbbi teljes Aegis audit-jelentés megjelenítése (nerox_ai_logs)
+    const section = document.getElementById('section-compliance') || openContainer.closest('.tab-section') || openContainer.parentElement?.parentElement;
+    if (section) {
+        let reportCard = document.getElementById('aegis-latest-report-card');
+        if (!reportCard) {
+            reportCard = document.createElement('div');
+            reportCard.id = 'aegis-latest-report-card';
+            reportCard.className = 'glass-card p-4 border border-indigo-500/30 mb-4';
+            section.insertBefore(reportCard, section.firstChild);
+        }
+
+        const latestAudit = (logs || []).find(l => l.agent_name === 'Aegis' && (l.response || l.message));
+        if (latestAudit) {
+            const reportDate = latestAudit.created_at
+                ? new Date(latestAudit.created_at).toLocaleString('hu-HU', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                : '';
+            const reportText = latestAudit.response || latestAudit.message || '';
+            reportCard.innerHTML = `
+                <div class="flex items-center justify-between gap-2 mb-2 cursor-pointer" onclick="document.getElementById('aegis-report-body').classList.toggle('hidden')">
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-shield-halved text-indigo-400"></i>
+                        <h3 class="font-bold text-sm uppercase tracking-wider text-indigo-300">Legutóbbi AEGIS Audit-jelentés</h3>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs text-slate-400">${reportDate}</span>
+                        <span class="text-[11px] px-2 py-0.5 rounded bg-indigo-950/60 text-indigo-300 border border-indigo-500/40">Mutat / Elrejt</span>
+                    </div>
+                </div>
+                <div id="aegis-report-body" class="text-xs md:text-sm text-slate-200 whitespace-pre-wrap leading-relaxed max-h-96 overflow-y-auto pr-2 border-t border-slate-800/80 pt-3">${reportText}</div>
+            `;
+        } else {
+            reportCard.innerHTML = `
+                <div class="flex items-center gap-2 text-slate-400 text-xs">
+                    <i class="fa-solid fa-shield-halved text-indigo-400"></i>
+                    <span>Még nincs elmentett teljes AEGIS audit-jelentés a naplóban. Futtasd a <code>/jog_audit</code> parancsot Telegramon!</span>
+                </div>
+            `;
+        }
+    }
+
+    // 2. Pipálható megfelelőségi feladatok (nerox_tasks)
     const aegisTasks = (tasks || []).filter(t =>
         (t.title && /aegis|jog|compliance|engedély|munkavédel/i.test(t.title)) ||
         (t.assigned_to && /aegis/i.test(t.assigned_to))
@@ -308,6 +349,15 @@ function renderCompliance(tasks, logs) {
             </div>
         `;
     };
+
+    openContainer.innerHTML = openTasks.length
+        ? openTasks.map(createComplianceCardHtml).join('')
+        : '<p class="text-slate-500 text-xs py-2">Nincs nyitott megfelelőségi vagy biztonsági feladat. Futtasd a /jog_audit parancsot Telegramon!</p>';
+
+    doneContainer.innerHTML = doneTasks.length
+        ? doneTasks.map(createComplianceCardHtml).join('')
+        : '<p class="text-slate-500 text-xs py-2">Nincs lezárt tétel.</p>';
+}
 
     openContainer.innerHTML = openTasks.length
         ? openTasks.map(createComplianceCardHtml).join('')
