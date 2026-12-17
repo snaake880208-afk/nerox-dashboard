@@ -359,11 +359,7 @@ function renderCompliance(tasks, logs) {
         : '<p class="text-slate-500 text-xs py-2">Nincs lezárt tétel.</p>';
 }
 
-    openContainer.innerHTML = openTasks.length
-        ? openTasks.map(createComplianceCardHtml).join('')
-        : '<p class="text-slate-500 text-xs py-2">Nincs nyitott megfelelőségi vagy biztonsági feladat. Futtasd a /jog_audit parancsot Telegramon!</p>';
-
-    doneContainer.innerHTML = doneTasks.length
+doneContainer.innerHTML = doneTasks.length
         ? doneTasks.map(createComplianceCardHtml).join('')
         : '<p class="text-slate-500 text-xs py-2">Nincs lezárt tétel.</p>';
 }
