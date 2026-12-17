@@ -969,8 +969,73 @@ function setFinanceTypeFilter(type) {
     renderFilteredFinances();
 }
 
+function initProjectCalculator() {
+    const btnCalc = document.getElementById('calc-btn-calculate');
+    const btnCopy = document.getElementById('calc-btn-copy');
+    if (!btnCalc || btnCalc.dataset.bound) return;
+    btnCalc.dataset.bound = 'true';
+
+    btnCalc.addEventListener('click', () => {
+        const typeSelect = document.getElementById('calc-type');
+        if (!typeSelect) return;
+        const selectedOpt = typeSelect.options[typeSelect.selectedIndex];
+        const rate = parseFloat(selectedOpt?.getAttribute('data-rate')) || 0;
+        const qty = parseFloat(document.getElementById('calc-qty')?.value) || 0;
+        const km = parseFloat(document.getElementById('calc-km')?.value) || 0;
+
+        const basePrice = Math.round(qty * rate);
+        const travelCost = Math.round(km * 250);
+        const totalPrice = basePrice + travelCost;
+
+        const priceInput = document.getElementById('p-price');
+        if (priceInput) priceInput.value = totalPrice;
+
+        const serviceInput = document.getElementById('p-service');
+        if (serviceInput && !serviceInput.value) {
+            serviceInput.value = selectedOpt.text.split('(')[0].trim();
+        }
+    });
+
+    btnCopy?.addEventListener('click', () => {
+        const typeSelect = document.getElementById('calc-type');
+        if (!typeSelect) return;
+        const selectedOpt = typeSelect.options[typeSelect.selectedIndex];
+        const serviceName = selectedOpt.text.split('(')[0].trim();
+        const rate = parseFloat(selectedOpt?.getAttribute('data-rate')) || 0;
+        const unit = selectedOpt?.getAttribute('data-unit') || 'm²';
+        const qty = parseFloat(document.getElementById('calc-qty')?.value) || 0;
+        const km = parseFloat(document.getElementById('calc-km')?.value) || 0;
+        const client = document.getElementById('p-client')?.value || 'Tisztelt Ügyfelünk';
+
+        const basePrice = Math.round(qty * rate);
+        const travelCost = Math.round(km * 250);
+        const totalPrice = basePrice + travelCost;
+
+        const quoteText = `Tisztelt ${client}!\n\nKöszönjük megkeresését. Hivatalos árajánlatunk a kért munkára:\n` +
+            `• Szolgáltatás: ${serviceName}\n` +
+            `• Mennyiség: ${qty} ${unit} (${rate.toLocaleString('hu-HU')} Ft/${unit}): ${basePrice.toLocaleString('hu-HU')} Ft\n` +
+            (km > 0 ? `• Kiszállási díj: ${km} km (250 Ft/km): ${travelCost.toLocaleString('hu-HU')} Ft\n` : '') +
+            `• Összesen: ${totalPrice.toLocaleString('hu-HU')} Ft\n\n` +
+            `Üdvözlettel:\nNerox Kft. Csapata`;
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(quoteText).then(() => {
+                alert('✅ Árajánlat szövege vágólapra másolva!');
+            }).catch(() => {
+                prompt('Másold ki az ajánlatot:', quoteText);
+            });
+        } else {
+            prompt('Másold ki az ajánlatot:', quoteText);
+        }
+    });
+}
+
 function renderFilteredFinances() {
+    initProjectCalculator();
     let filtered = cachedFinances;
+    if (financeSelectedMonth) {
+        filtered = filtered.filter(f => (f.transaction_date || '').startsWith(financeSelectedMonth));
+    }
     if (financeFilterType !== 'all') {
         filtered = filtered.filter(f => f.type === financeFilterType);
     }
