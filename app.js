@@ -1080,7 +1080,67 @@ function onFinanceSearch(val) {
     renderFilteredFinances();
 }
 
+function exportFinancesCsv() {
+    let data = cachedFinances || [];
+    if (financeFilterType !== 'all') {
+        data = data.filter(f => f.type === financeFilterType);
+    }
+    if (financeSelectedMonth) {
+        data = data.filter(f => {
+            const dateStr = f.transaction_date || f.created_at || '';
+            return dateStr.startsWith(financeSelectedMonth);
+        });
+    }
+    if (financeSearchQuery) {
+        data = data.filter(f =>
+            (f.category && f.category.toLowerCase().includes(financeSearchQuery)) ||
+            (f.description && f.description.toLowerCase().includes(financeSearchQuery)) ||
+            (f.payment_method && f.payment_method.toLowerCase().includes(financeSearchQuery))
+        );
+    }
+    if (!data.length) {
+        alert('Nincs exportálható pénzügyi tétel a megadott szűrési feltételekkel.');
+        return;
+    }
+    const header = ['Dátum', 'Típus', 'Kategória', 'Leírás', 'Fizetési mód', 'Összeg (Ft)'];
+    const rows = data.map(f => {
+        const dateStr = f.transaction_date ? f.transaction_date.slice(0, 10) : (f.created_at ? f.created_at.slice(0, 10) : '');
+        const typeStr = f.type === 'income' ? 'Bevétel' : 'Kiadás';
+        const amountVal = f.type === 'expense' ? -Math.abs(Number(f.amount) || 0) : Math.abs(Number(f.amount) || 0);
+        return [
+            `"${dateStr}"`,
+            `"${typeStr}"`,
+            `"${(f.category || '').replace(/"/g, '""')}"`,
+            `"${(f.description || '').replace(/"/g, '""')}"`,
+            `"${(f.payment_method || 'Készpénz/Átutalás').replace(/"/g, '""')}"`,
+            amountVal
+        ];
+    });
+    const csvContent = '\uFEFF' + [header.join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    const filename = financeSelectedMonth ? `nerox_penzugy_${financeSelectedMonth}.csv` : `nerox_penzugy_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
+
 function ensureFinanceFilters() {
+    const monthBar = document.querySelector('#section-finances .flex.items-center.gap-2.flex-wrap');
+    if (monthBar && !document.getElementById('finance-header-csv-btn')) {
+        const topCsv = document.createElement('button');
+        topCsv.id = 'finance-header-csv-btn';
+        topCsv.onclick = exportFinancesCsv;
+        topCsv.className = 'px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-lg text-xs md:text-sm font-medium whitespace-nowrap cursor-pointer flex items-center gap-1.5 transition';
+        topCsv.title = 'Aktuálisan szűrt pénzügyi adatok letöltése CSV fájlba';
+        topCsv.innerHTML = '<i class="fa-solid fa-file-csv text-teal-400"></i><span>CSV</span>';
+        monthBar.insertBefore(topCsv, monthBar.lastElementChild);
+    }
+
     const tableContainer = document.querySelector('#section-finances .glass-card.overflow-x-auto');
     if (!tableContainer || document.getElementById('finances-filter-container')) return;
 
