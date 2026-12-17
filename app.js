@@ -1063,7 +1063,46 @@ function clearFinanceMonthFilter() {
     renderFilteredFinances();
 }
 
+function setFinanceTypeFilter(type) {
+    financeFilterType = type;
+    document.querySelectorAll('.fin-filter-btn').forEach(btn => {
+        if (btn.getAttribute('data-type') === type) {
+            btn.className = 'fin-filter-btn px-2.5 py-1.5 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap';
+        } else {
+            btn.className = 'fin-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap';
+        }
+    });
+    renderFilteredFinances();
+}
+
+function onFinanceSearch(val) {
+    financeSearchQuery = (val || '').toLowerCase().trim();
+    renderFilteredFinances();
+}
+
+function ensureFinanceFilters() {
+    const tableContainer = document.querySelector('#section-finances .glass-card.overflow-x-auto');
+    if (!tableContainer || document.getElementById('finances-filter-container')) return;
+
+    const filterBar = document.createElement('div');
+    filterBar.id = 'finances-filter-container';
+    filterBar.className = 'flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between mb-3';
+    filterBar.innerHTML = `
+        <div class="relative flex-1">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-500 text-xs"></i>
+            <input type="text" id="finance-search-input" oninput="onFinanceSearch(this.value)" placeholder="Keresés kategóriára, leírásra, fizetési módra..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs md:text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-teal-500">
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto text-xs pb-1 sm:pb-0">
+            <button onclick="setFinanceTypeFilter('all')" class="fin-filter-btn px-2.5 py-1.5 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap" data-type="all">Összes</button>
+            <button onclick="setFinanceTypeFilter('income')" class="fin-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-type="income"><i class="fa-solid fa-arrow-down mr-1 text-emerald-400"></i>Bevétel</button>
+            <button onclick="setFinanceTypeFilter('expense')" class="fin-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-type="expense"><i class="fa-solid fa-arrow-up mr-1 text-rose-400"></i>Kiadás</button>
+        </div>
+    `;
+    tableContainer.parentNode.insertBefore(filterBar, tableContainer);
+}
+
 function ensureFinanceExportButton() {
+    ensureFinanceFilters();
     if (document.getElementById('btn-export-finances-csv')) return;
     const filterContainer = document.getElementById('finance-month-filter')?.parentElement;
     if (!filterContainer) return;
