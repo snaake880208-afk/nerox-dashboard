@@ -605,6 +605,51 @@ function renderProjects(projects) {
 let cachedFinances = [];
 let financeFilterType = 'all';
 let financeSearchQuery = '';
+let financeSelectedMonth = '';
+
+function onFinanceMonthChange(val) {
+    financeSelectedMonth = val || '';
+    renderFilteredFinances();
+}
+
+function clearFinanceMonthFilter() {
+    financeSelectedMonth = '';
+    const monthInput = document.getElementById('finance-month-filter');
+    if (monthInput) monthInput.value = '';
+    renderFilteredFinances();
+}
+
+function updateFinanceMonthSummary(items) {
+    let inc = 0, exp = 0;
+    let maxExpense = null;
+    items.forEach(f => {
+        const amt = Number(f.amount) || 0;
+        if (f.type === 'income') {
+            inc += amt;
+        } else {
+            exp += amt;
+            if (!maxExpense || amt > Number(maxExpense.amount || 0)) {
+                maxExpense = f;
+            }
+        }
+    });
+    const net = inc - exp;
+
+    const incEl = document.getElementById('month-kpi-income');
+    const expEl = document.getElementById('month-kpi-expense');
+    const netEl = document.getElementById('month-kpi-net');
+    const topEl = document.getElementById('month-kpi-top-expense');
+
+    if (incEl) incEl.textContent = `+${inc.toLocaleString('hu-HU')} Ft`;
+    if (expEl) expEl.textContent = `-${exp.toLocaleString('hu-HU')} Ft`;
+    if (netEl) {
+        netEl.textContent = `${net >= 0 ? '+' : ''}${net.toLocaleString('hu-HU')} Ft`;
+        netEl.className = `text-lg font-bold mt-0.5 ${net >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+    }
+    if (topEl) {
+        topEl.textContent = maxExpense ? `${maxExpense.category || 'Költség'}: ${Number(maxExpense.amount).toLocaleString('hu-HU')} Ft` : '-';
+    }
+}
 
 function ensureFinanceFilters() {
     const tableCard = document.querySelector('#section-finances .glass-card');
