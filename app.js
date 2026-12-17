@@ -28,6 +28,142 @@ async function checkAuth() {
         document.getElementById('app-screen').classList.remove('hidden');
         document.getElementById('user-display').textContent = session.user.email;
         loadAllData();
+        initChatUnreadNotification(session);
+    }
+}
+
+// === CHAT OLVASATLAN ÜZENET JELVÉNY / ÉRTESÍTŐ ===
+let chatRealtimeChannel = null;
+
+function getChatButton() {
+    return document.getElementById('chat-toggle-btn')
+        || document.getElementById('chat-btn')
+        || document.getElementById('chat-toggle')
+        || document.getElementById('chat-button')
+        || document.getElementById('chat-icon')
+        || document.querySelector('button[onclick*="Chat"]')
+        || document.querySelector('button[onclick*="chat"]')
+        || document.querySelector('.fa-comments')?.closest('button')
+        || document.querySelector('.fa-message')?.closest('button')
+        || document.querySelector('.fa-comment')?.closest('button')
+        || document.querySelector('button.fixed.bottom-4.right-4')
+        || document.querySelector('button.fixed.bottom-5.right-5')
+        || document.querySelector('button.fixed.bottom-6.right-6');
+}
+
+function getChatWindow() {
+    return document.getElementById('chat-window')
+        || document.getElementById('chat-modal')
+        || document.getElementById('chat-container')
+        || document.getElementById('chat-box')
+        || document.getElementById('chat-panel')
+        || document.querySelector('[id*="chat"][class*="fixed"]');
+}
+
+function isChatClosed() {
+    const win = getChatWindow();
+    if (!win) return true;
+    return win.classList.contains('hidden') || win.style.display === 'none' || win.getAttribute('aria-hidden') === 'true';
+}
+
+function showChatBadge() {
+    const btn = getChatButton();
+    if (!btn) return;
+
+    if (getComputedStyle(btn).position === 'static') {
+        btn.style.position = 'relative';
+    }
+
+    let badge = document.getElementById('chat-unread-badge');
+    if (!badge) {
+        badge = document.createElement('span');
+        badge.id = 'chat-unread-badge';
+        badge.className = 'absolute -top-1 -right-1 flex h-4 w-4 z-50 pointer-events-none';
+        badge.innerHTML = `
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-4 w-4 bg-rose-600 border-2 border-slate-900 text-[9px] font-bold text-white items-center justify-center">!</span>
+        `;
+        btn.appendChild(badge);
+    }
+    badge.classList.remove('hidden');
+    badge.style.display = 'flex';
+}
+
+function removeChatBadge() {
+    const badge = document.getElementById('chat-unread-badge');
+    if (badge) {
+        badge.classList.add('hidden');
+        badge.style.display = 'none';
+    }
+}
+
+function initChatUnreadNotification(session) {
+    const myEmail = (session?.user?.email || '').toLowerCase();
+    const myName = myEmail.split('@')[0];
+
+    // Eseményfigyelők csatolása a chatablak megnyitásának érzékelésére
+    document.addEventListener('click', (e) => {
+        const btn = getChatButton();
+        if (btn && (btn === e.target || btn.contains(e.target))) {
+            setTimeout(() => {
+                if (!isChatClosed()) {
+                    removeChatBadge();
+                }
+            }, 50);
+        }
+    });
+
+    const win = getChatWindow();
+    if (win) {
+        const observer = new MutationObserver(() => {
+            if (!isChatClosed()) {
+                removeChatBadge();
+            }
+        });
+        observer.observe(win, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    }
+
+    ['toggleChat', 'openChat', 'toggleChatModal'].forEach(fnName => {
+        if (typeof window[fnName] === 'function') {
+            const orig = window[fnName];
+            window[fnName] = function(...args) {
+                const res = orig.apply(this, args);
+                setTimeout(() => {
+                    if (!isChatClosed()) {
+                        removeChatBadge();
+                    }
+                }, 50);
+                return res;
+            };
+        }
+    });
+
+    // Supabase Realtime feliratkozás a nerox_messages táblára
+    if (!chatRealtimeChannel && sb) {
+        try {
+            chatRealtimeChannel = sb.channel('nerox_messages_unread_channel')
+                .on('postgres_changes', {
+                    event: 'INSERT',
+                    schema: 'public',
+                    table: 'nerox_messages'
+                }, (payload) => {
+                    const msg = payload?.new;
+                    if (!msg) return;
+
+                    const sender = (msg.sender || msg.sender_name || msg.sender_email || msg.created_by || '').toLowerCase();
+                    const isOwn = (myEmail && sender.includes(myEmail)) ||
+                                  (myName && sender.includes(myName)) ||
+                                  msg.is_own === true ||
+                                  msg.user_id === session?.user?.id;
+
+                    if (!isOwn && isChatClosed()) {
+                        showChatBadge();
+                    }
+                })
+                .subscribe();
+        } catch (err) {
+            console.error('Realtime chat channel hiba:', err);
+        }
     }
 }
 
