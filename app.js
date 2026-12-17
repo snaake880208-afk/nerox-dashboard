@@ -914,6 +914,9 @@ function ensureFinanceFilters() {
 
 function exportFinancesCsv() {
     let data = cachedFinances;
+    if (financeSelectedMonth) {
+        data = data.filter(f => (f.transaction_date || '').startsWith(financeSelectedMonth));
+    }
     if (financeFilterType !== 'all') {
         data = data.filter(f => f.type === financeFilterType);
     }
