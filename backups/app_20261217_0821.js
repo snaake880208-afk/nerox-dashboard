@@ -1,0 +1,1532 @@
+// === KONFIGURÁCIÓ ===
+const SUPABASE_URL = 'https://sgalihaphhgeirzlrszc.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_q1q_4CluyZb-IpwqzZq0hA_jkYfAwcs';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// PWA Service Worker & Telepítés
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    document.getElementById('install-btn')?.classList.remove('hidden');
+});
+document.getElementById('install-btn')?.addEventListener('click', async () => {
+    if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt = null;
+    }
+});
+
+// Autentikáció
+async function checkAuth() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) {
+        document.getElementById('auth-screen').classList.add('hidden');
+        document.getElementById('app-screen').classList.remove('hidden');
+        document.getElementById('user-display').textContent = session.user.email;
+        loadAllData();
+    }
+}
+
+document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('login-email').value;
+    const password = document.getElementById('login-password').value;
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) {
+        const errEl = document.getElementById('login-error');
+        errEl.textContent = 'Hibás belépési adatok: ' + error.message;
+        errEl.classList.remove('hidden');
+    } else {
+        checkAuth();
+    }
+});
+
+async function logout() {
+    await sb.auth.signOut();
+    location.reload();
+}
+
+// Adatok betöltése
+async function loadAllData() {
+    const [projectsRes, financesRes, assetsRes, logsRes, driveRes, tasksRes] = await Promise.all([
+        sb.from('nerox_projects').select('*').order('created_at', { ascending: false }),
+        sb.from('nerox_finances').select('*').order('transaction_date', { ascending: false }),
+        sb.from('nerox_assets').select('*').order('asset_code', { ascending: true }),
+        sb.from('nerox_ai_logs').select('*').neq('log_type', 'drive_audit').order('created_at', { ascending: false }).limit(20),
+        sb.from('nerox_ai_logs').select('*').eq('log_type', 'drive_audit').order('created_at', { ascending: false }).limit(6),
+        sb.from('nerox_tasks').select('*').order('created_at', { ascending: false })
+    ]);
+
+    const allTasks = tasksRes?.data || [];
+    renderProjects(projectsRes.data || []);
+    renderFinances(financesRes.data || []);
+    renderAssets(assetsRes.data || []);
+    renderLogs(logsRes.data || []);
+    renderDriveLogs(driveRes.data || []);
+    renderCompliance(allTasks, logsRes.data || []);
+    renderTasks(allTasks);
+    loadWeatherWidget();
+    loadFuelLogs();
+}
+
+async function loadFuelLogs() {
+    try {
+        const { data, error } = await sb.from('nerox_fuel_logs').select('*').order('created_at', { ascending: false }).limit(25);
+        renderFuelLogs(!error && data ? data : []);
+    } catch (e) {
+        console.error('Fuel logs lekérdezési hiba:', e);
+        renderFuelLogs([]);
+    }
+}
+
+function renderFuelLogs(fuelLogs) {
+    const container = document.getElementById('fuel-logs-list');
+    if (!container) return;
+
+    if (!fuelLogs || fuelLogs.length === 0) {
+        container.innerHTML = '<p class="text-slate-500 text-sm">Még nincs rögzített tankolás.</p>';
+        return;
+    }
+
+    container.innerHTML = fuelLogs.map(item => {
+        const dateStr = item.created_at ? new Date(item.created_at).toLocaleString('hu-HU', {
+            month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+        }) : '-';
+        const costStr = Number(item.cost || 0).toLocaleString('hu-HU');
+        const mileageStr = item.mileage ? `${Number(item.mileage).toLocaleString('hu-HU')} km` : '';
+        const notesStr = item.notes ? `<div class="text-xs text-slate-400 mt-0.5"><i class="fa-solid fa-route mr-1 text-slate-500"></i>${item.notes}</div>` : '';
+
+        return `
+            <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex items-center justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-semibold text-white text-sm">${item.vehicle || 'Jármű'}</span>
+                        <span class="text-xs px-2 py-0.5 rounded bg-teal-950/60 text-teal-300 border border-teal-500/40">${item.liters || 0} liter</span>
+                        ${mileageStr ? `<span class="text-xs text-slate-400 font-mono">${mileageStr}</span>` : ''}
+                    </div>
+                    ${notesStr}
+                    <div class="text-[11px] text-slate-500 mt-1">${dateStr}</div>
+                </div>
+                <div class="text-right flex-shrink-0">
+                    <span class="text-sm font-bold text-rose-400 font-mono">-${costStr} Ft</span>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+// Tankolás mentése és automatikus költségkönyvelése
+document.getElementById('fuel-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const vehicle = document.getElementById('fuel-vehicle')?.value || 'Ismeretlen';
+    const liters = parseFloat(document.getElementById('fuel-liters')?.value) || 0;
+    const cost = parseInt(document.getElementById('fuel-cost')?.value, 10) || 0;
+    const mileageVal = document.getElementById('fuel-mileage')?.value;
+    const mileage = mileageVal ? parseInt(mileageVal, 10) : null;
+    const notes = document.getElementById('fuel-notes')?.value || '';
+
+    const { error: fuelError } = await sb.from('nerox_fuel_logs').insert([{
+        vehicle,
+        liters,
+        cost,
+        mileage,
+        notes
+    }]);
+
+    if (fuelError) {
+        alert('Hiba a tankolás rögzítésekor: ' + fuelError.message);
+        return;
+    }
+
+    const desc = `Tankolás: ${vehicle} (${liters}L)${notes ? ' - ' + notes : ''}`;
+    const { error: finError } = await sb.from('nerox_finances').insert([{
+        type: 'expense',
+        category: 'Üzemanyag',
+        amount: cost,
+        description: desc
+    }]);
+
+    if (finError) {
+        alert('A tankolás bejegyezve, de a pénzügyi tétel könyvelése sikertelen: ' + finError.message);
+    }
+
+    e.target.reset();
+    loadAllData();
+});
+
+let cachedTasks = [];
+
+let taskFilterStatus = 'all';
+let taskFilterAssignee = 'all';
+
+function ensureTasksSection() {
+    if (document.getElementById('section-tasks')) return;
+    const main = document.querySelector('main');
+    if (!main) return;
+    const section = document.createElement('div');
+    section.id = 'section-tasks';
+    section.className = 'tab-section hidden space-y-4';
+    section.innerHTML = `
+        <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
+            <div>
+                <h2 class="text-lg font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-list-check text-teal-400"></i> Csapatfeladatok & Megbízások
+                </h2>
+                <p class="text-xs text-slate-400">Feladatok kiosztása, nyomon követése és státusza a csapat tagjai között</p>
+            </div>
+            <button onclick="toggleTaskForm()" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white rounded-lg text-xs md:text-sm font-medium transition flex items-center gap-1.5 self-start sm:self-auto">
+                <i class="fa-solid fa-plus"></i> <span>Új feladat</span>
+            </button>
+        </div>
+
+        <!-- ÚJ FELADAT ŰRLAP -->
+        <div id="task-create-card" class="hidden glass-card p-4 border border-teal-500/40 space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-clipboard-plus text-teal-400"></i> Új feladat kiosztása
+                </h3>
+                <button onclick="toggleTaskForm()" class="text-slate-400 hover:text-white text-xs"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="task-create-form" onsubmit="saveNewTask(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-2">
+                    <label class="block text-xs text-slate-400 mb-1">Feladat címe *</label>
+                    <input type="text" id="t-title" required placeholder="pl. Mosóberendezés szűrőcsere és olajszint ellenőrzés" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">Felelős *</label>
+                    <select id="t-assignee" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                        <option value="Roland">Roland</option>
+                        <option value="Norbi">Norbi</option>
+                        <option value="Yarvis">Yarvis (AI)</option>
+                        <option value="Redqueen">Redqueen (AI)</option>
+                        <option value="Aegis">Aegis (Compliance)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">Határidő</label>
+                    <input type="date" id="t-due" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-xs text-slate-400 mb-1">Részletek / Leírás</label>
+                    <input type="text" id="t-desc" placeholder="Opcionális leírás vagy helyszín..." class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                </div>
+                <div class="sm:col-span-3 flex justify-end gap-2 pt-1">
+                    <button type="button" onclick="toggleTaskForm()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs">Mégse</button>
+                    <button type="submit" class="px-4 py-1.5 bg-teal-600 hover:bg-teal-500 text-white font-semibold rounded-lg text-xs transition">Feladat rögzítése</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- SZŰRŐSÁV -->
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-1.5 overflow-x-auto text-xs pb-1 sm:pb-0">
+                <span class="text-slate-400 mr-1 text-xs">Státusz:</span>
+                <button onclick="setTaskStatusFilter('all')" id="btn-task-filter-all" class="task-status-btn px-2.5 py-1 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap">Mind</button>
+                <button onclick="setTaskStatusFilter('pending')" id="btn-task-filter-pending" class="task-status-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap">Függőben</button>
+                <button onclick="setTaskStatusFilter('done')" id="btn-task-filter-done" class="task-status-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap">Kész</button>
+            </div>
+            <div class="flex items-center gap-1.5 overflow-x-auto text-xs pb-1 sm:pb-0">
+                <span class="text-slate-400 mr-1 text-xs">Felelős:</span>
+                <button onclick="setTaskAssigneeFilter('all')" class="task-assignee-btn px-2.5 py-1 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap" data-assignee="all">Mind</button>
+                <button onclick="setTaskAssigneeFilter('Roland')" class="task-assignee-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-assignee="Roland">Roland</button>
+                <button onclick="setTaskAssigneeFilter('Norbi')" class="task-assignee-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-assignee="Norbi">Norbi</button>
+                <button onclick="setTaskAssigneeFilter('AI')" class="task-assignee-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-assignee="AI">AI / Aegis</button>
+            </div>
+        </div>
+
+        <div id="full-tasks-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    `;
+    main.appendChild(section);
+}
+
+function toggleTaskForm() {
+    const formCard = document.getElementById('task-create-card');
+    if (formCard) {
+        formCard.classList.toggle('hidden');
+        if (!formCard.classList.contains('hidden')) {
+            document.getElementById('t-title')?.focus();
+        }
+    }
+}
+
+async function saveNewTask(e) {
+    e.preventDefault();
+    const title = document.getElementById('t-title')?.value.trim();
+    const assigned_to = document.getElementById('t-assignee')?.value;
+    const due_date = document.getElementById('t-due')?.value || null;
+    const description = document.getElementById('t-desc')?.value.trim() || null;
+
+    if (!title) return;
+
+    const { error } = await sb.from('nerox_tasks').insert([{
+        title,
+        assigned_to,
+        due_date,
+        description,
+        status: 'pending'
+    }]);
+
+    if (error) {
+        alert('Hiba a feladat felvételekor: ' + error.message);
+        return;
+    }
+
+    document.getElementById('task-create-form')?.reset();
+    document.getElementById('task-create-card')?.classList.add('hidden');
+    loadAllData();
+}
+
+async function deleteTask(id, title) {
+    if (!confirm(`Biztosan törölni szeretnéd ezt a feladatot?
+"${title || 'Kijelölt feladat'}"`)) return;
+    const { error } = await sb.from('nerox_tasks').delete().eq('id', id);
+    if (error) {
+        alert('Hiba a feladat törlésekor: ' + error.message);
+    } else {
+        loadAllData();
+    }
+}
+
+function setTaskStatusFilter(status) {
+    taskFilterStatus = status;
+    document.querySelectorAll('.task-status-btn').forEach(btn => {
+        const isMatch = btn.id === `btn-task-filter-${status}`;
+        btn.className = isMatch
+            ? 'task-status-btn px-2.5 py-1 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap'
+            : 'task-status-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap';
+    });
+    renderFilteredTasks();
+}
+
+function setTaskAssigneeFilter(assignee) {
+    taskFilterAssignee = assignee;
+    document.querySelectorAll('.task-assignee-btn').forEach(btn => {
+        const isMatch = btn.getAttribute('data-assignee') === assignee;
+        btn.className = isMatch
+            ? 'task-assignee-btn px-2.5 py-1 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap'
+            : 'task-assignee-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap';
+    });
+    renderFilteredTasks();
+}
+
+function renderFilteredTasks() {
+    let filtered = cachedTasks || [];
+    if (taskFilterStatus === 'pending') {
+        filtered = filtered.filter(t => t.status !== 'done' && !t.is_completed);
+    } else if (taskFilterStatus === 'done') {
+        filtered = filtered.filter(t => t.status === 'done' || Boolean(t.is_completed));
+    }
+
+    if (taskFilterAssignee === 'Roland') {
+        filtered = filtered.filter(t => /roland/i.test(t.assigned_to || ''));
+    } else if (taskFilterAssignee === 'Norbi') {
+        filtered = filtered.filter(t => /norbi/i.test(t.assigned_to || ''));
+    } else if (taskFilterAssignee === 'AI') {
+        filtered = filtered.filter(t => /yarvis|redqueen|aegis/i.test(t.assigned_to || '') || t.title?.startsWith('[AEGIS]'));
+    }
+
+    const container = document.getElementById('full-tasks-list');
+    if (!container) return;
+
+    if (!filtered || filtered.length === 0) {
+        container.innerHTML = '<p class="text-slate-500 text-sm col-span-full py-6 text-center"><i class="fa-regular fa-folder-open block text-2xl mb-2 opacity-50"></i>Nincsenek a szűrésnek megfelelő feladatok.</p>';
+        return;
+    }
+
+    container.innerHTML = filtered.map(t => {
+        const isDone = t.status === 'done' || Boolean(t.is_completed);
+        const dueText = t.due_date ? new Date(t.due_date).toLocaleDateString('hu-HU') : 'Nincs határidő';
+        const descHtml = t.description
+            ? `<div class="text-xs text-slate-400 mt-1.5 whitespace-pre-wrap break-words">${t.description}</div>`
+            : '';
+        const escapedTitle = (t.title || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        return `
+            <div class="glass-card p-4 flex items-start gap-3 transition hover:border-slate-700 relative group ${isDone ? 'opacity-70 bg-slate-900/40' : ''}">
+                <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleTaskCompleted('${t.id}', ${isDone})" class="mt-1 w-4 h-4 rounded accent-teal-500 bg-slate-800 border-slate-700 cursor-pointer flex-shrink-0" title="Feladat készre állítása">
+                <div class="flex-1 min-w-0 pr-6">
+                    <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                        ${getTaskAssigneeBadge(t.assigned_to || (t.title?.startsWith('[AEGIS]') ? 'Aegis' : null))}
+                        <span class="text-xs text-slate-400 flex items-center gap-1"><i class="fa-regular fa-calendar text-[11px]"></i>${dueText}</span>
+                    </div>
+                    <div class="text-sm font-medium ${isDone ? 'line-through text-slate-500' : 'text-white'} break-words">
+                        ${t.title}
+                    </div>
+                    ${descHtml}
+                </div>
+                <button onclick="deleteTask('${t.id}', '${escapedTitle}')" class="absolute top-3 right-3 text-slate-600 hover:text-rose-400 opacity-60 group-hover:opacity-100 transition p-1 text-xs cursor-pointer" title="Feladat törlése">
+                    <i class="fa-solid fa-trash-can"></i>
+                </button>
+            </div>
+        `;
+    }).join('');
+}
+
+function getTaskAssigneeBadge(assignedTo) {
+    const name = assignedTo || 'Nincs hozzárendelve';
+    let colorClass = 'bg-slate-800 text-slate-300 border-slate-700';
+    if (/roland/i.test(name)) {
+        colorClass = 'bg-blue-900/80 text-blue-300 border-blue-700/50';
+    } else if (/norbi/i.test(name)) {
+        colorClass = 'bg-teal-900/80 text-teal-300 border-teal-700/50';
+    } else if (/yarvis|redqueen|aegis/i.test(name)) {
+        colorClass = 'bg-purple-900/80 text-purple-300 border-purple-700/50';
+    } else {
+        colorClass = 'bg-amber-900/80 text-amber-300 border-amber-700/50';
+    }
+    return `<span class="px-2 py-0.5 rounded text-xs font-semibold border ${colorClass} inline-flex items-center gap-1"><i class="fa-solid fa-user text-[10px]"></i>${name}</span>`;
+}
+
+function renderTasks(tasks) {
+    cachedTasks = tasks;
+    ensureTasksSection();
+
+    const container = document.getElementById('full-tasks-list');
+    if (!container) return;
+
+    if (!tasks || tasks.length === 0) {
+        container.innerHTML = '<p class="text-slate-500 text-sm col-span-full py-4 text-center">Nincsenek rögzített feladatok.</p>';
+        return;
+    }
+
+    container.innerHTML = tasks.map(t => {
+        const isDone = t.status === 'done' || Boolean(t.is_completed);
+        const dueText = t.due_date ? new Date(t.due_date).toLocaleDateString('hu-HU') : 'Nincs határidő';
+        const descHtml = t.description
+            ? `<div class="text-xs text-slate-400 mt-1.5 whitespace-pre-wrap break-words">${t.description}</div>`
+            : '';
+        return `
+            <div class="glass-card p-4 flex items-start gap-3 transition hover:border-slate-700 ${isDone ? 'opacity-70 bg-slate-900/40' : ''}">
+                <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleTaskCompleted('${t.id}', ${isDone})" class="mt-1 w-4 h-4 rounded accent-teal-500 bg-slate-800 border-slate-700 cursor-pointer flex-shrink-0" title="Feladat készre állítása">
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                        ${getTaskAssigneeBadge(t.assigned_to || (t.title?.startsWith('[AEGIS]') ? 'Aegis' : null))}
+                        <span class="text-xs text-slate-400 flex items-center gap-1"><i class="fa-regular fa-calendar text-[11px]"></i>${dueText}</span>
+                    </div>
+                    <div class="text-sm font-medium ${isDone ? 'line-through text-slate-500' : 'text-white'} break-words">
+                        ${t.title}
+                    </div>
+                    ${descHtml}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function toggleTaskCompleted(id, currentStatus) {
+    const newStatus = currentStatus ? 'pending' : 'done';
+    const { error } = await sb.from('nerox_tasks').update({ status: newStatus }).eq('id', id);
+    if (error) {
+        alert('Hiba a feladat állapotának mentésekor: ' + error.message);
+    } else {
+        loadAllData();
+    }
+}
+
+async function loadWeatherWidget() {
+    try {
+        const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=47.11&longitude=18.58&current=temperature_2m,wind_speed_10m,precipitation');
+        if (!res.ok) return;
+        const data = await res.json();
+        const current = data.current;
+        if (!current) return;
+
+        const tempEl = document.getElementById('weather-temp');
+        const windEl = document.getElementById('weather-wind');
+        const rainEl = document.getElementById('weather-rain');
+        const badgeEl = document.getElementById('drone-flight-badge');
+
+        if (tempEl) tempEl.textContent = `${Math.round(current.temperature_2m)} °C`;
+        if (windEl) windEl.textContent = `${Math.round(current.wind_speed_10m)} km/h`;
+        if (rainEl) rainEl.textContent = `${current.precipitation} mm`;
+
+        if (badgeEl) {
+            const isHighWind = current.wind_speed_10m > 35;
+            const isRaining = current.precipitation > 0;
+            if (isHighWind || isRaining) {
+                badgeEl.textContent = 'NEM AJÁNLOTT (Erős szél / Csapadék)';
+                badgeEl.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-900/80 text-rose-300 border border-rose-600/50';
+            } else {
+                badgeEl.textContent = 'REPÜLÉSRE ALKALMAS';
+                badgeEl.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-900/80 text-emerald-300 border border-emerald-600/50';
+            }
+        }
+    } catch (e) {
+        console.error('Időjárás adatlekérési hiba:', e);
+    }
+}
+
+function renderCompliance(tasks, logs) {
+    const openContainer = document.getElementById('compliance-open-list');
+    const doneContainer = document.getElementById('compliance-done-list');
+    if (!openContainer || !doneContainer) return;
+
+    // 1. Legutóbbi teljes Aegis audit-jelentés megjelenítése (nerox_ai_logs)
+    const section = document.getElementById('section-compliance') || openContainer.closest('.tab-section') || openContainer.parentElement?.parentElement;
+    if (section) {
+        let reportCard = document.getElementById('aegis-latest-report-card');
+        if (!reportCard) {
+            reportCard = document.createElement('div');
+            reportCard.id = 'aegis-latest-report-card';
+            reportCard.className = 'glass-card p-4 border border-indigo-500/30 mb-4';
+            section.insertBefore(reportCard, section.firstChild);
+        }
+
+        const latestAudit = (logs || []).find(l => l.agent_name === 'Aegis' && (l.response || l.message));
+        if (latestAudit) {
+            const reportDate = latestAudit.created_at
+                ? new Date(latestAudit.created_at).toLocaleString('hu-HU', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                : '';
+            const reportText = latestAudit.response || latestAudit.message || '';
+            reportCard.innerHTML = `
+                <div class="flex items-center justify-between gap-2 mb-2 cursor-pointer" onclick="document.getElementById('aegis-report-body').classList.toggle('hidden')">
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-shield-halved text-indigo-400"></i>
+                        <h3 class="font-bold text-sm uppercase tracking-wider text-indigo-300">Legutóbbi AEGIS Audit-jelentés</h3>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs text-slate-400">${reportDate}</span>
+                        <span class="text-[11px] px-2 py-0.5 rounded bg-indigo-950/60 text-indigo-300 border border-indigo-500/40">Mutat / Elrejt</span>
+                    </div>
+                </div>
+                <div id="aegis-report-body" class="text-xs md:text-sm text-slate-200 whitespace-pre-wrap leading-relaxed max-h-96 overflow-y-auto pr-2 border-t border-slate-800/80 pt-3">${reportText}</div>
+            `;
+        } else {
+            reportCard.innerHTML = `
+                <div class="flex items-center gap-2 text-slate-400 text-xs">
+                    <i class="fa-solid fa-shield-halved text-indigo-400"></i>
+                    <span>Még nincs elmentett teljes AEGIS audit-jelentés a naplóban. Futtasd a <code>/jog_audit</code> parancsot Telegramon!</span>
+                </div>
+            `;
+        }
+    }
+
+    // 2. Pipálható megfelelőségi feladatok (nerox_tasks)
+    const aegisTasks = (tasks || []).filter(t =>
+        (t.title && /aegis|jog|compliance|engedély|munkavédel/i.test(t.title)) ||
+        (t.assigned_to && /aegis/i.test(t.assigned_to))
+    );
+
+    const openTasks = aegisTasks.filter(t => t.status !== 'done');
+    const doneTasks = aegisTasks.filter(t => t.status === 'done');
+
+    const createComplianceCardHtml = (t) => {
+        const isDone = t.status === 'done';
+        const dateStr = t.due_date
+            ? new Date(t.due_date).toLocaleDateString('hu-HU')
+            : (t.created_at ? new Date(t.created_at).toLocaleDateString('hu-HU') : '');
+        const descHtml = t.description
+            ? `<div class="text-xs text-slate-300 mt-1.5 whitespace-pre-wrap break-words">${t.description}</div>`
+            : '';
+
+        return `
+            <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex items-start gap-3 transition hover:border-slate-700 ${isDone ? 'opacity-70' : ''}">
+                <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleTaskCompleted('${t.id}', ${isDone})" class="mt-1 w-4 h-4 rounded accent-teal-500 bg-slate-800 border-slate-700 cursor-pointer flex-shrink-0" title="Megoldottként megjelölés">
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-900/80 text-indigo-300 border border-indigo-700/50">
+                            Aegis
+                        </span>
+                        <span class="text-[11px] text-slate-400">${dateStr}</span>
+                    </div>
+                    <div class="text-xs md:text-sm font-semibold text-white ${isDone ? 'line-through text-slate-400' : ''} break-words">${t.title}</div>
+                    ${descHtml}
+                </div>
+            </div>
+        `;
+    };
+
+    openContainer.innerHTML = openTasks.length
+        ? openTasks.map(createComplianceCardHtml).join('')
+        : '<p class="text-slate-500 text-xs py-2">Nincs nyitott megfelelőségi vagy biztonsági feladat. Futtasd a /jog_audit parancsot Telegramon!</p>';
+
+    doneContainer.innerHTML = doneTasks.length
+        ? doneTasks.map(createComplianceCardHtml).join('')
+        : '<p class="text-slate-500 text-xs py-2">Nincs lezárt tétel.</p>';
+}
+
+async function toggleComplianceResolved(id, currentStatus) {
+
+    const { error } = await sb.from('nerox_ai_logs').update({ is_resolved: !currentStatus }).eq('id', id);
+    if (error) {
+        alert('Hiba a megfelelőségi feladat státuszának módosításakor: ' + error.message);
+    } else {
+        loadAllData();
+    }
+}
+
+let cachedProjects = [];
+let projectFilterStatus = 'all';
+let projectSearchQuery = '';
+
+function ensureProjectFilters() {
+    const list = document.getElementById('full-projects-list');
+    if (!list || document.getElementById('projects-filter-container')) return;
+
+    const filterBar = document.createElement('div');
+    filterBar.id = 'projects-filter-container';
+    filterBar.className = 'flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between mb-3';
+    filterBar.innerHTML = `
+        <div class="relative flex-1">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-500 text-xs"></i>
+            <input type="text" id="project-search-input" oninput="onProjectSearch(this.value)" placeholder="Keresés ügyfélnévre, szolgáltatásra, címre..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs md:text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-teal-500">
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto text-xs pb-1 sm:pb-0">
+            <button onclick="setProjectStatusFilter('all')" class="proj-filter-btn px-2.5 py-1.5 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap" data-status="all">Mind</button>
+            <button onclick="setProjectStatusFilter('aktiv')" class="proj-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="aktiv">Aktívak</button>
+            <button onclick="setProjectStatusFilter('Folyamatban')" class="proj-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="Folyamatban">Folyamatban</button>
+            <button onclick="setProjectStatusFilter('Árajánlat kiküldve')" class="proj-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="Árajánlat kiküldve">Ajánlat</button>
+            <button onclick="setProjectStatusFilter('Lezárva')" class="proj-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="Lezárva">Lezárt</button>
+            <button onclick="exportProjectsCsv()" class="proj-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap cursor-pointer" title="Aktuálisan szűrt munkák exportálása CSV fájlba"><i class="fa-solid fa-file-csv mr-1 text-teal-400"></i>CSV</button>
+        </div>
+    `;
+    list.parentNode.insertBefore(filterBar, list);
+}
+
+function exportProjectsCsv() {
+    let data = cachedProjects;
+    if (projectFilterStatus === 'aktiv') {
+        data = data.filter(p => p.status !== 'Lezárva');
+    } else if (projectFilterStatus !== 'all') {
+        data = data.filter(p => p.status === projectFilterStatus);
+    }
+    if (projectSearchQuery) {
+        data = data.filter(p =>
+            (p.client_name && p.client_name.toLowerCase().includes(projectSearchQuery)) ||
+            (p.service_type && p.service_type.toLowerCase().includes(projectSearchQuery)) ||
+            (p.address && p.address.toLowerCase().includes(projectSearchQuery))
+        );
+    }
+    if (!data.length) {
+        alert('Nincs exportálható munka a megadott szűrési feltételekkel.');
+        return;
+    }
+    const header = ['Ügyfélnév', 'Szolgáltatás', 'Cím', 'Státusz', 'Várható ár (Ft)'];
+    const rows = data.map(p => [
+        `"${(p.client_name || '').replace(/"/g, '""')}"`,
+        `"${(p.service_type || '').replace(/"/g, '""')}"`,
+        `"${(p.address || '').replace(/"/g, '""')}"`,
+        `"${(p.status || '').replace(/"/g, '""')}"`,
+        p.estimated_price || 0
+    ]);
+    const csvContent = '\uFEFF' + [header.join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `nerox_munkak_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
+
+function onProjectSearch(val) {
+    projectSearchQuery = (val || '').toLowerCase().trim();
+    renderFilteredProjects();
+}
+
+function setProjectStatusFilter(status) {
+    projectFilterStatus = status;
+    document.querySelectorAll('.proj-filter-btn').forEach(btn => {
+        if (btn.getAttribute('data-status') === status) {
+            btn.className = 'proj-filter-btn px-2.5 py-1.5 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap';
+        } else {
+            btn.className = 'proj-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap';
+        }
+    });
+    renderFilteredProjects();
+}
+
+const PROJECT_STAGES = ['Érdeklődés', 'Árajánlat kiküldve', 'Ütemezve', 'Folyamatban', 'Kész / Számlázandó', 'Lezárva'];
+
+function ensureRecurringClientsCard() {
+    if (document.getElementById('overview-recurring-card')) return;
+    const overviewSection = document.getElementById('section-overview');
+    if (!overviewSection) return;
+    const gridTwoCol = overviewSection.querySelector('.grid.grid-cols-1.lg\\:grid-cols-2');
+    const card = document.createElement('div');
+    card.id = 'overview-recurring-card';
+    card.className = 'glass-card p-4 border border-teal-500/30';
+    card.innerHTML = `
+        <div class="flex justify-between items-center mb-3">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-calendar-check text-teal-400"></i>
+                <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300">Esedékes visszatérő ügyfelek (30 nap)</h2>
+            </div>
+            <span id="recurring-clients-count" class="text-xs px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/30">0 ügyfél</span>
+        </div>
+        <div id="overview-recurring-list" class="space-y-2 text-sm"></div>
+    `;
+    if (gridTwoCol) {
+        overviewSection.insertBefore(card, gridTwoCol);
+    } else {
+        overviewSection.appendChild(card);
+    }
+}
+
+function renderRecurringClients(projects) {
+    ensureRecurringClientsCard();
+    const listEl = document.getElementById('overview-recurring-list');
+    const countEl = document.getElementById('recurring-clients-count');
+    if (!listEl) return;
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const in30Days = new Date(today);
+    in30Days.setDate(in30Days.getDate() + 30);
+    in30Days.setHours(23, 59, 59, 999);
+
+    const dueProjects = (projects || []).filter(p => {
+        if (!p.next_service_date) return false;
+        const d = new Date(p.next_service_date);
+        return d >= today && d <= in30Days;
+    }).sort((a, b) => new Date(a.next_service_date) - new Date(b.next_service_date));
+
+    if (countEl) countEl.textContent = `${dueProjects.length} ügyfél`;
+
+    if (!dueProjects.length) {
+        listEl.innerHTML = '<p class="text-slate-500 text-xs py-1">Nincs a következő 30 napban esedékes karbantartás vagy visszatérő ügyfél.</p>';
+        return;
+    }
+
+    listEl.innerHTML = dueProjects.map(p => {
+        const d = new Date(p.next_service_date);
+        const formattedDate = d.toLocaleDateString('hu-HU');
+        const diffDays = Math.ceil((d - today) / (1000 * 60 * 60 * 24));
+        const badgeText = diffDays === 0 ? 'Ma esedékes!' : `${diffDays} nap múlva`;
+        return `
+            <div class="p-2.5 bg-slate-900/80 border border-slate-800 rounded-lg flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <div class="font-semibold text-white text-sm truncate">${p.client_name}</div>
+                    <div class="text-xs text-slate-400 truncate">${p.service_type || 'Karbantartás'} ${p.address ? '• ' + p.address : ''}</div>
+                </div>
+                <div class="flex items-center gap-2 flex-shrink-0">
+                    <span class="text-xs text-teal-300 font-mono">${formattedDate}</span>
+                    <span class="text-[11px] px-2 py-0.5 rounded bg-teal-950/60 text-teal-300 border border-teal-500/40">${badgeText}</span>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function updateProjectNextServiceDate(id, dateVal) {
+    const { error } = await sb.from('nerox_projects').update({ next_service_date: dateVal || null }).eq('id', id);
+    if (error) {
+        alert('Hiba a karbantartási dátum mentésekor: ' + error.message);
+    } else {
+        loadAllData();
+    }
+}
+
+function createProjectCardHtml(p) {
+    const mapLink = p.address ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-teal-400 hover:text-teal-300 ml-1.5 transition text-xs" title="Navigáció Google Térképen"><i class="fa-solid fa-map-location-dot"></i> Térkép</a>` : '';
+    const currIdx = PROJECT_STAGES.indexOf(p.status);
+    const nextStatus = (currIdx >= 0 && currIdx < PROJECT_STAGES.length - 1) ? PROJECT_STAGES[currIdx + 1] : null;
+    const advanceBtn = nextStatus
+        ? `<button onclick="advanceProjectStatus('${p.id}', '${p.status}')" class="text-xs px-2 py-1 bg-teal-600/30 hover:bg-teal-600/50 text-teal-300 border border-teal-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Léptetés a következő státuszba: ${nextStatus}"><span>${nextStatus}</span> <i class="fa-solid fa-arrow-right text-[10px]"></i></button>`
+        : `<span class="text-xs px-2 py-1 bg-emerald-950/40 text-emerald-400 border border-emerald-500/30 rounded whitespace-nowrap"><i class="fa-solid fa-check mr-1"></i>Lezárt</span>`;
+    const serviceDateInput = p.status === 'Lezárva'
+        ? `<div class="flex items-center gap-1 bg-slate-800/80 px-2 py-1 rounded border border-slate-700" title="Következő esedékes karbantartás dátuma">
+            <i class="fa-regular fa-calendar-check text-teal-400 text-xs"></i>
+            <input type="date" value="${p.next_service_date || ''}" onchange="updateProjectNextServiceDate('${p.id}', this.value)" class="text-xs bg-transparent border-0 text-teal-300 focus:outline-none cursor-pointer" title="Karbantartás esedékessége">
+           </div>`
+        : '';
+    return `
+        <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex flex-col sm:flex-row justify-between sm:items-center gap-3">
+            <div class="min-w-0 flex-1">
+                <div class="font-semibold text-white truncate">${p.client_name} – ${p.service_type}</div>
+                <div class="text-xs text-slate-400 flex items-center flex-wrap gap-1 mt-0.5">
+                    <span class="truncate max-w-[200px] sm:max-w-xs">${p.address || 'Nincs cím megadva'}</span>
+                    ${mapLink}
+                </div>
+            </div>
+            <div class="flex items-center flex-wrap sm:flex-nowrap gap-2 flex-shrink-0">
+                ${advanceBtn}
+                ${serviceDateInput}
+                <select onchange="updateProjectStatus('${p.id}', this.value)" class="text-xs bg-slate-800 border border-slate-700 text-teal-300 rounded px-2 py-1 cursor-pointer focus:outline-none focus:border-teal-500">
+                    ${PROJECT_STAGES.map(s => '<option value="' + s + '" ' + (p.status === s ? 'selected' : '') + '>' + s + '</option>').join('')}
+                </select>
+                <button onclick="bookProjectAsIncome('${p.id}')" class="text-xs px-2 py-1 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border border-emerald-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Összeg könyvelése bevételként"><i class="fa-solid fa-coins"></i><span>Könyvel</span></button>
+                <button onclick="generateProjectTig('${p.id}')" class="text-xs px-2 py-1 bg-blue-600/30 hover:bg-blue-600/50 text-blue-300 border border-blue-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Teljesítésigazolás és Jegyzőkönyv generálása / nyomtatása"><i class="fa-solid fa-file-contract"></i><span>TIG</span></button>
+                <button onclick="openProjectPhotosModal('${p.id}', '${(p.client_name || '').replace(/'/g, "\\'")}')" class="text-xs px-2 py-1 bg-purple-600/30 hover:bg-purple-600/50 text-purple-300 border border-purple-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Munkához tartozó fotók (Előtte/Utána)"><i class="fa-solid fa-camera"></i><span>Fotók</span></button>
+                ${(() => {
+                    let sc = p.safety_checklist;
+                    if (typeof sc === 'string') { try { sc = JSON.parse(sc); } catch(e) { sc = {}; } }
+                    const isDone = Boolean(sc && sc.powerlines && sc.roof && sc.fall_protection && sc.cordon && sc.airspace);
+                    return isDone
+                        ? `<button onclick="openProjectSafetyModal('${p.id}')" class="text-xs px-2 py-1 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border border-emerald-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Biztonsági ellenőrzőlista kész"><i class="fa-solid fa-check"></i><span>✅ Checklist kész</span></button>`
+                        : `<button onclick="openProjectSafetyModal('${p.id}')" class="text-xs px-2 py-1 bg-amber-600/30 hover:bg-amber-600/50 text-amber-300 border border-amber-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Biztonsági ellenőrzőlista"><i class="fa-solid fa-shield-halved"></i><span>Checklist</span></button>`;
+                })()}
+                <div class="text-right font-bold text-slate-200 whitespace-nowrap text-xs md:text-sm">${Number(p.estimated_price).toLocaleString('hu-HU')} Ft</div>
+                <button onclick="deleteProject('${p.id}', '${(p.client_name || '').replace(/'/g, "\\'")}')" class="text-slate-500 hover:text-rose-400 p-1 text-xs transition cursor-pointer" title="Munka törlése">
+                    <i class="fa-solid fa-trash-can"></i>
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+async function advanceProjectStatus(id, currentStatus) {
+    const idx = PROJECT_STAGES.indexOf(currentStatus);
+    if (idx >= 0 && idx < PROJECT_STAGES.length - 1) {
+        const next = PROJECT_STAGES[idx + 1];
+        await updateProjectStatus(id, next);
+    }
+}
+
+async function updateProjectStatus(id, newStatus) {
+    const { error } = await sb.from('nerox_projects').update({ status: newStatus }).eq('id', id);
+    if (error) {
+        alert('Hiba a státusz mentésekor: ' + error.message);
+    } else {
+        loadAllData();
+    }
+}
+
+async function deleteProject(id, clientName) {
+    if (!confirm(`Biztosan törölni szeretnéd a következő munkát?\n${clientName || 'Kiválasztott munka'}`)) return;
+    const { error } = await sb.from('nerox_projects').delete().eq('id', id);
+    if (error) {
+        alert('Hiba a munka törlésekor: ' + error.message);
+    } else {
+        loadAllData();
+    }
+}
+
+function renderFilteredProjects() {
+    let filtered = cachedProjects;
+    if (projectFilterStatus === 'aktiv') {
+        filtered = filtered.filter(p => p.status !== 'Lezárva');
+    } else if (projectFilterStatus !== 'all') {
+        filtered = filtered.filter(p => p.status === projectFilterStatus);
+    }
+
+    if (projectSearchQuery) {
+        filtered = filtered.filter(p =>
+            (p.client_name && p.client_name.toLowerCase().includes(projectSearchQuery)) ||
+            (p.service_type && p.service_type.toLowerCase().includes(projectSearchQuery)) ||
+            (p.address && p.address.toLowerCase().includes(projectSearchQuery))
+        );
+    }
+
+    const html = filtered.map(p => createProjectCardHtml(p)).join('') || '<p class="text-slate-500 text-sm col-span-full py-4 text-center">Nincs a keresésnek megfelelő munka.</p>';
+    document.getElementById('full-projects-list').innerHTML = html;
+}
+
+function renderProjects(projects) {
+    cachedProjects = projects;
+    ensureProjectFilters();
+
+    const active = projects.filter(p => p.status !== 'Lezárva');
+    const quotes = projects.filter(p => p.status === 'Árajánlat kiküldve');
+    document.getElementById('kpi-active-projects').textContent = active.length + ' db';
+    document.getElementById('kpi-open-quotes').textContent = quotes.length + ' függő ajánlat';
+
+    const overviewHtml = active.slice(0, 5).map(p => createProjectCardHtml(p)).join('') || '<p class="text-slate-500 text-sm">Még nincs rögzített munka.</p>';
+    document.getElementById('overview-projects-list').innerHTML = overviewHtml;
+
+    renderFilteredProjects();
+    renderRecurringClients(projects);
+}
+
+let cachedFinances = [];
+let financeFilterType = 'all';
+let financeSearchQuery = '';
+let financeSelectedMonth = '';
+
+function onFinanceMonthChange(val) {
+    financeSelectedMonth = val || '';
+    renderFilteredFinances();
+}
+
+function clearFinanceMonthFilter() {
+    financeSelectedMonth = '';
+    const monthInput = document.getElementById('finance-month-filter');
+    if (monthInput) monthInput.value = '';
+    renderFilteredFinances();
+}
+
+function updateFinanceMonthSummary(items) {
+    let inc = 0, exp = 0;
+    let maxExpense = null;
+    items.forEach(f => {
+        const amt = Number(f.amount) || 0;
+        if (f.type === 'income') {
+            inc += amt;
+        } else {
+            exp += amt;
+            if (!maxExpense || amt > Number(maxExpense.amount || 0)) {
+                maxExpense = f;
+            }
+        }
+    });
+    const net = inc - exp;
+
+    const incEl = document.getElementById('month-kpi-income');
+    const expEl = document.getElementById('month-kpi-expense');
+    const netEl = document.getElementById('month-kpi-net');
+    const topEl = document.getElementById('month-kpi-top-expense');
+
+    if (incEl) incEl.textContent = `+${inc.toLocaleString('hu-HU')} Ft`;
+    if (expEl) expEl.textContent = `-${exp.toLocaleString('hu-HU')} Ft`;
+    if (netEl) {
+        netEl.textContent = `${net >= 0 ? '+' : ''}${net.toLocaleString('hu-HU')} Ft`;
+        netEl.className = `text-lg font-bold mt-0.5 ${net >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+    }
+    if (topEl) {
+        topEl.textContent = maxExpense ? `${maxExpense.category || 'Költség'}: ${Number(maxExpense.amount).toLocaleString('hu-HU')} Ft` : '-';
+    }
+}
+
+function ensureFinanceFilters() {
+    const tableCard = document.querySelector('#section-finances .glass-card');
+    if (!tableCard || document.getElementById('finances-filter-container')) return;
+
+    const filterBar = document.createElement('div');
+    filterBar.id = 'finances-filter-container';
+    filterBar.className = 'flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between mb-3';
+    filterBar.innerHTML = `
+        <div class="relative flex-1">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-500 text-xs"></i>
+            <input type="text" id="finance-search-input" oninput="onFinanceSearch(this.value)" placeholder="Keresés kategóriára, leírásra, módra..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs md:text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-teal-500">
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto text-xs pb-1 sm:pb-0">
+            <button onclick="setFinanceTypeFilter('all')" class="fin-filter-btn px-2.5 py-1.5 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap" data-type="all">Mind</button>
+            <button onclick="setFinanceTypeFilter('income')" class="fin-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-type="income"><i class="fa-solid fa-arrow-down mr-1 text-emerald-400"></i>Bevételek</button>
+            <button onclick="setFinanceTypeFilter('expense')" class="fin-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-type="expense"><i class="fa-solid fa-arrow-up mr-1 text-rose-400"></i>Kiadások</button>
+        </div>
+    `;
+    const btnWrap = filterBar.querySelector('.flex.items-center');
+    if (btnWrap) {
+        const expBtn = document.createElement('button');
+        expBtn.className = 'fin-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap';
+        expBtn.innerHTML = '<i class="fa-solid fa-file-csv mr-1 text-teal-400"></i>CSV';
+        expBtn.title = 'Aktuális pénzügyi lista exportálása CSV formátumban';
+        expBtn.onclick = exportFinancesCsv;
+        btnWrap.appendChild(expBtn);
+    }
+    tableCard.parentNode.insertBefore(filterBar, tableCard);
+}
+
+function exportFinancesCsv() {
+    let data = cachedFinances;
+    if (financeFilterType !== 'all') {
+        data = data.filter(f => f.type === financeFilterType);
+    }
+    if (financeSearchQuery) {
+        data = data.filter(f =>
+            (f.category && f.category.toLowerCase().includes(financeSearchQuery)) ||
+            (f.description && f.description.toLowerCase().includes(financeSearchQuery)) ||
+            (f.payment_method && f.payment_method.toLowerCase().includes(financeSearchQuery))
+        );
+    }
+    if (!data.length) {
+        alert('Nincs exportálható tétel a megadott szűrési feltételekkel.');
+        return;
+    }
+    const header = ['Dátum', 'Típus', 'Kategória', 'Leírás', 'Fizetési mód', 'Összeg (Ft)'];
+    const rows = data.map(f => [
+        `"${f.transaction_date || ''}"`,
+        `"${f.type === 'income' ? 'Bevétel' : 'Kiadás'}"`,
+        `"${(f.category || '').replace(/"/g, '""')}"`,
+        `"${(f.description || '').replace(/"/g, '""')}"`,
+        `"${(f.payment_method || '').replace(/"/g, '""')}"`,
+        f.amount || 0
+    ]);
+    const csvContent = '\uFEFF' + [header.join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `nerox_penzugy_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
+
+function onFinanceSearch(val) {
+    financeSearchQuery = (val || '').toLowerCase().trim();
+    renderFilteredFinances();
+}
+
+function setFinanceTypeFilter(type) {
+    financeFilterType = type;
+    document.querySelectorAll('.fin-filter-btn').forEach(btn => {
+        if (btn.getAttribute('data-type') === type) {
+            btn.className = 'fin-filter-btn px-2.5 py-1.5 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap';
+        } else {
+            btn.className = 'fin-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap';
+        }
+    });
+    renderFilteredFinances();
+}
+
+function renderFilteredFinances() {
+    let filtered = cachedFinances;
+    if (financeFilterType !== 'all') {
+        filtered = filtered.filter(f => f.type === financeFilterType);
+    }
+    if (financeSearchQuery) {
+        filtered = filtered.filter(f =>
+            (f.category && f.category.toLowerCase().includes(financeSearchQuery)) ||
+            (f.description && f.description.toLowerCase().includes(financeSearchQuery)) ||
+            (f.payment_method && f.payment_method.toLowerCase().includes(financeSearchQuery))
+        );
+    }
+
+    const tbody = document.getElementById('finances-table-body');
+    if (!tbody) return;
+    if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-slate-500 text-sm">Nincs a szűrésnek megfelelő pénzügyi tétel.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = filtered.map(f => `
+        <tr>
+            <td class="p-3 text-slate-400">${f.transaction_date || '-'}</td>
+            <td class="p-3 font-medium">${f.category}</td>
+            <td class="p-3 text-slate-300">${f.description || '-'}</td>
+            <td class="p-3 text-slate-400">${f.payment_method || '-'}</td>
+            <td class="p-3 text-right font-bold ${f.type === 'income' ? 'text-emerald-400' : 'text-rose-400'}">
+                ${f.type === 'income' ? '+' : '-'}${Number(f.amount).toLocaleString('hu-HU')} Ft
+            </td>
+        </tr>
+    `).join('');
+}
+
+function renderFinances(finances) {
+    cachedFinances = finances;
+    ensureFinanceFilters();
+
+    let income = 0, expense = 0;
+    finances.forEach(f => {
+        if (f.type === 'income') income += Number(f.amount);
+        else expense += Number(f.amount);
+    });
+    const balance = income - expense;
+    document.getElementById('kpi-balance').textContent = balance.toLocaleString('hu-HU') + ' Ft';
+    document.getElementById('kpi-income-expense').textContent = `+${income.toLocaleString('hu-HU')} / -${expense.toLocaleString('hu-HU')} Ft`;
+
+    renderFilteredFinances();
+}
+
+let cachedAssets = [];
+let assetFilterStatus = 'all';
+let assetSearchQuery = '';
+
+function ensureAssetFilters() {
+    const list = document.getElementById('full-assets-list');
+    if (!list || document.getElementById('assets-filter-container')) return;
+
+    const filterBar = document.createElement('div');
+    filterBar.id = 'assets-filter-container';
+    filterBar.className = 'flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between mb-3 col-span-full';
+    filterBar.innerHTML = `
+        <div class="relative flex-1">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-500 text-xs"></i>
+            <input type="text" id="asset-search-input" oninput="onAssetSearch(this.value)" placeholder="Keresés gép nevére, kódjára (pl. GEP-001)..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs md:text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-teal-500">
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto text-xs pb-1 sm:pb-0">
+            <button onclick="setAssetStatusFilter('all')" class="asset-filter-btn px-2.5 py-1.5 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap" data-status="all">Mind</button>
+            <button onclick="setAssetStatusFilter('Üzemképes')" class="asset-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="Üzemképes"><i class="fa-solid fa-check text-emerald-400 mr-1"></i>Üzemképes</button>
+            <button onclick="setAssetStatusFilter('attention')" class="asset-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="attention"><i class="fa-solid fa-triangle-exclamation text-amber-400 mr-1"></i>Figyelmet igényel</button>
+            <button onclick="setAssetStatusFilter('Szervizben')" class="asset-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-status="Szervizben"><i class="fa-solid fa-wrench text-rose-400 mr-1"></i>Szervizben</button>
+        </div>
+    `;
+    list.parentNode.insertBefore(filterBar, list);
+}
+
+function onAssetSearch(val) {
+    assetSearchQuery = (val || '').toLowerCase().trim();
+    renderFilteredAssets();
+}
+
+function setAssetStatusFilter(status) {
+    assetFilterStatus = status;
+    document.querySelectorAll('.asset-filter-btn').forEach(btn => {
+        if (btn.getAttribute('data-status') === status) {
+            btn.className = 'asset-filter-btn px-2.5 py-1.5 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap';
+        } else {
+            btn.className = 'asset-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap';
+        }
+    });
+    renderFilteredAssets();
+}
+
+function renderFilteredAssets() {
+    let filtered = cachedAssets;
+    if (assetFilterStatus === 'attention') {
+        filtered = filtered.filter(a => a.status !== 'Üzemképes');
+    } else if (assetFilterStatus !== 'all') {
+        filtered = filtered.filter(a => a.status === assetFilterStatus);
+    }
+
+    if (assetSearchQuery) {
+        filtered = filtered.filter(a =>
+            (a.name && a.name.toLowerCase().includes(assetSearchQuery)) ||
+            (a.asset_code && a.asset_code.toLowerCase().includes(assetSearchQuery))
+        );
+    }
+
+    const container = document.getElementById('full-assets-list');
+    if (!container) return;
+
+    if (!filtered.length) {
+        container.innerHTML = '<p class="text-slate-500 text-sm col-span-full py-4 text-center">Nincs a keresésnek megfelelő gép vagy eszköz.</p>';
+        return;
+    }
+
+    container.innerHTML = filtered.map(a => {
+        const statusColor = a.status === 'Üzemképes'
+            ? 'border-emerald-500/50 text-emerald-400 bg-emerald-950/40'
+            : (a.status === 'Szervizben' ? 'border-rose-500/50 text-rose-400 bg-rose-950/40' : 'border-amber-500/50 text-amber-400 bg-amber-950/40');
+
+        const interval = Number(a.service_interval_hours) > 0 ? Number(a.service_interval_hours) : 50;
+        const hours = Number(a.operating_hours) || 0;
+        const ratio = interval > 0 ? (hours / interval) : 0;
+        const percent = Math.round(ratio * 100);
+        const clampedWidth = Math.min(percent, 100);
+
+        let progressColor = 'bg-teal-500';
+        let progressTextColor = 'text-teal-400';
+        let alertBadge = '';
+
+        if (ratio >= 1) {
+            progressColor = 'bg-rose-500';
+            progressTextColor = 'text-rose-400';
+            alertBadge = `<div class="mt-2 px-2 py-1 bg-rose-950/60 border border-rose-500/50 text-rose-300 rounded text-xs font-semibold flex items-center gap-1.5 animate-pulse">
+                <i class="fa-solid fa-triangle-exclamation text-rose-400"></i>
+                <span>Szerviz esedékes! (${hours}/${interval} óra)</span>
+            </div>`;
+        } else if (ratio >= 0.8) {
+            progressColor = 'bg-amber-400';
+            progressTextColor = 'text-amber-400';
+            alertBadge = `<div class="mt-2 px-2 py-1 bg-amber-950/60 border border-amber-500/50 text-amber-300 rounded text-xs font-medium flex items-center gap-1.5">
+                <i class="fa-solid fa-circle-exclamation text-amber-400"></i>
+                <span>Szerviz hamarosan esedékes (${interval - hours} óra van hátra)</span>
+            </div>`;
+        }
+
+        return `
+        <div class="glass-card p-4 flex flex-col justify-between">
+            <div>
+                <div class="flex justify-between items-center gap-2">
+                    <span class="px-2 py-0.5 bg-slate-800 text-teal-400 font-mono text-xs rounded">${a.asset_code}</span>
+                    <div class="flex items-center gap-1.5">
+                        <select onchange="updateAssetStatus('${a.id}', this.value, '${a.asset_code}')" class="text-xs border rounded px-1.5 py-0.5 cursor-pointer focus:outline-none ${statusColor}">
+                            ${['Üzemképes', 'Karbantartásra vár', 'Szervizben'].map(s => '<option value="' + s + '" ' + (a.status === s ? 'selected' : '') + ' class="bg-slate-900 text-slate-200">' + s + '</option>').join('')}
+                        </select>
+                        <button onclick="deleteAsset('${a.id}', '${a.asset_code}')" class="text-slate-500 hover:text-rose-400 p-1 text-xs transition cursor-pointer" title="Eszköz törlése">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="font-bold mt-2 text-white">${a.name}</div>
+
+                <div class="mt-3 pt-2.5 border-t border-slate-800/80">
+                    <div class="flex justify-between items-center text-xs mb-1">
+                        <span class="text-slate-400 flex items-center gap-1"><i class="fa-solid fa-clock-rotate-left text-[11px]"></i>Szervizintervallum:</span>
+                        <div class="flex items-center gap-1">
+                            <input type="number" min="1" value="${interval}" onchange="updateServiceInterval('${a.id}', this.value)" class="w-16 px-1.5 py-0.5 text-right bg-slate-900 border border-slate-700 rounded text-slate-200 text-xs focus:outline-none focus:border-teal-500" title="Szervizintervallum órában">
+                            <span class="text-slate-400 text-xs">óra</span>
+                        </div>
+                    </div>
+                    <div class="flex justify-between items-center text-xs text-slate-400 mb-1.5">
+                        <span>Üzemóra haladás: <strong class="${progressTextColor}">${hours} / ${interval} óra</strong></span>
+                        <span class="font-semibold ${progressTextColor}">${percent}%</span>
+                    </div>
+                    <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                        <div class="${progressColor} h-2 rounded-full transition-all duration-300" style="width: ${clampedWidth}%"></div>
+                    </div>
+                    ${alertBadge}
+                </div>
+            </div>
+            <div class="flex justify-between items-center mt-3 pt-2 border-t border-slate-800">
+                <span class="text-xs text-slate-400">Aktuális: <strong class="text-slate-200">${hours}</strong> óra</span>
+                <div class="flex items-center gap-1.5">
+                    <button onclick="incrementOperatingHours('${a.id}', ${hours + 1})" class="text-xs px-2 py-1 bg-teal-600/30 hover:bg-teal-600/50 text-teal-300 border border-teal-500/30 rounded transition cursor-pointer" title="+1 üzemóra">+1 óra</button>
+                    <button onclick="resetAssetMaintenance('${a.id}', '${a.asset_code}')" class="text-xs px-2 py-1 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border border-emerald-500/30 rounded transition cursor-pointer" title="Karbantartás kész: üzemóra nullázása és státusz üzemkészre állítása"><i class="fa-solid fa-wrench mr-1"></i>Szerviz kész (0 óra)</button>
+                </div>
+            </div>
+        </div>
+    `;
+    }).join('');
+}
+
+function renderAssets(assets) {
+    cachedAssets = assets;
+    ensureAssetFilters();
+
+    const ok = assets.filter(a => a.status === 'Üzemképes').length;
+    const warn = assets.filter(a => a.status !== 'Üzemképes').length;
+    document.getElementById('kpi-assets-ok').textContent = ok + ' üzemképes';
+    document.getElementById('kpi-assets-warn').textContent = warn + ' figyelmet igényel';
+
+    const btnWrap = document.querySelector('#assets-filter-container .flex.items-center');
+    if (btnWrap && !document.getElementById('asset-export-csv-btn')) {
+        const expBtn = document.createElement('button');
+        expBtn.id = 'asset-export-csv-btn';
+        expBtn.className = 'asset-filter-btn px-2.5 py-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap cursor-pointer';
+        expBtn.innerHTML = '<i class="fa-solid fa-file-csv mr-1 text-teal-400"></i>CSV';
+        expBtn.title = 'Géppark és üzemórák exportálása CSV formátumban';
+        expBtn.onclick = exportAssetsCsv;
+        btnWrap.appendChild(expBtn);
+    }
+
+    renderFilteredAssets();
+}
+
+function exportAssetsCsv() {
+    let data = cachedAssets;
+    if (assetFilterStatus === 'attention') {
+        data = data.filter(a => a.status !== 'Üzemképes');
+    } else if (assetFilterStatus !== 'all') {
+        data = data.filter(a => a.status === assetFilterStatus);
+    }
+    if (assetSearchQuery) {
+        data = data.filter(a =>
+            (a.name && a.name.toLowerCase().includes(assetSearchQuery)) ||
+            (a.asset_code && a.asset_code.toLowerCase().includes(assetSearchQuery))
+        );
+    }
+    if (!data.length) {
+        alert('Nincs exportálható gép vagy eszköz a megadott szűrési feltételekkel.');
+        return;
+    }
+    const header = ['Eszközkód', 'Megnevezés', 'Üzemóra (óra)', 'Státusz'];
+    const rows = data.map(a => [
+        `"${(a.asset_code || '').replace(/"/g, '""')}"`,
+        `"${(a.name || '').replace(/"/g, '""')}"`,
+        a.operating_hours || 0,
+        `"${(a.status || '').replace(/"/g, '""')}"`
+    ]);
+    const csvContent = '\uFEFF' + [header.join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `nerox_geppark_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
+
+async function updateAssetStatus(id, newStatus, assetCode) {
+    const { error } = await sb.from('nerox_assets').update({ status: newStatus }).eq('id', id);
+    if (error) {
+        alert('Hiba a gép státuszának mentésekor: ' + error.message);
+    } else {
+        if (newStatus !== 'Üzemképes') {
+            await sb.from('nerox_ai_logs').insert([{
+                agent_name: 'Yarvis',
+                log_type: 'alert',
+                message: `${assetCode} státusza módosult: ${newStatus}. Szerviz vagy karbantartás szükséges!`
+            }]);
+        }
+        loadAllData();
+    }
+}
+
+async function deleteAsset(id, assetCode) {
+    if (!confirm(`Biztosan törölni szeretnéd a(z) ${assetCode} eszközt az adatbázisból?`)) return;
+    const { error } = await sb.from('nerox_assets').delete().eq('id', id);
+    if (error) {
+        alert('Hiba az eszköz törlésekor: ' + error.message);
+    } else {
+        loadAllData();
+    }
+}
+
+async function incrementOperatingHours(id, newHours) {
+    const { error } = await sb.from('nerox_assets').update({ operating_hours: newHours }).eq('id', id);
+    if (error) {
+        console.error('Hiba az üzemóra növelésekor:', error);
+        alert('Nem sikerült frissíteni az üzemórát: ' + error.message);
+    } else {
+        loadAllData();
+    }
+}
+
+async function resetAssetMaintenance(id, assetCode) {
+    if (!confirm(`Biztosan elvégezted a karbantartást a(z) ${assetCode} gépen?\nAz üzemóra nullázódik és a gép státusza 'Üzemképes' lesz.`)) return;
+    const { error } = await sb.from('nerox_assets').update({ operating_hours: 0, status: 'Üzemképes' }).eq('id', id);
+    if (error) {
+        console.error('Hiba a karbantartás rögzítésekor:', error);
+        alert('Nem sikerült a karbantartás rögzítése: ' + error.message);
+    } else {
+        await sb.from('nerox_ai_logs').insert([{
+            agent_name: 'Redqueen',
+            log_type: 'info',
+            message: `${assetCode} karbantartása elvégezve. Üzemóra nullázva, eszköz újra üzemkész állapotban.`
+        }]);
+        loadAllData();
+    }
+}
+
+function renderLogs(logs) {
+    const alerts = logs.filter(l => l.log_type === 'alert' && !l.is_resolved);
+    const alertEl = document.getElementById('top-alert-text');
+    if (alertEl) {
+        if (alerts.length > 0) {
+            alertEl.innerHTML = `<span>${alerts[0].message}</span> <button onclick="resolveAiLog('${alerts[0].id}')" class="ml-2 px-2 py-0.5 bg-emerald-700/80 hover:bg-emerald-600 text-emerald-100 rounded text-xs font-medium border border-emerald-500/50 inline-flex items-center gap-1 cursor-pointer transition" title="Riasztás feloldása és archiválása"><i class="fa-solid fa-check"></i> Nyugtázom</button>`;
+        } else {
+            alertEl.textContent = 'Minden rendszer és gép üzemkész. Nincs aktív riasztás.';
+        }
+    }
+
+    const html = logs.map(l => {
+        let actionBtn = '';
+        if (l.log_type === 'alert') {
+            if (l.is_resolved) {
+                actionBtn = `<span class="text-[11px] px-2 py-0.5 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-500/30 whitespace-nowrap"><i class="fa-solid fa-check mr-1"></i>Megoldva</span>`;
+            } else {
+                actionBtn = `<button onclick="resolveAiLog('${l.id}')" class="text-xs px-2 py-1 bg-amber-600/30 hover:bg-amber-600/50 text-amber-300 border border-amber-500/40 rounded transition flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Riasztás nyugtázása"><i class="fa-solid fa-check"></i> Nyugtázás</button>`;
+            }
+        }
+        return `
+        <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex items-center justify-between gap-3">
+            <div class="flex items-start gap-3 flex-1 min-w-0">
+                <span class="px-2 py-0.5 rounded text-xs font-bold flex-shrink-0 ${l.agent_name === 'Yarvis' ? 'bg-teal-900 text-teal-300' : 'bg-purple-900 text-purple-300'}">
+                    ${l.agent_name}
+                </span>
+                <div class="text-xs md:text-sm text-slate-200 break-words">${l.message}</div>
+            </div>
+            ${actionBtn ? `<div class="flex-shrink-0 ml-2">${actionBtn}</div>` : ''}
+        </div>
+    `;
+    }).join('');
+
+    document.getElementById('overview-ai-logs').innerHTML = html;
+    document.getElementById('full-ai-logs').innerHTML = html;
+}
+
+async function resolveAiLog(id) {
+    const { error } = await sb.from('nerox_ai_logs').update({ is_resolved: true }).eq('id', id);
+    if (error) {
+        alert('Hiba a riasztás lezárásakor: ' + error.message);
+    } else {
+        loadAllData();
+    }
+}
+
+function renderDriveLogs(driveLogs) {
+    const container = document.getElementById('drive-logs-list');
+    if (!container) return;
+
+    if (!driveLogs || driveLogs.length === 0) {
+        container.innerHTML = '<p class="text-slate-500 text-sm">Még nincs rögzített Google Drive elemzés.</p>';
+        return;
+    }
+
+    container.innerHTML = driveLogs.map(item => {
+        const dateStr = new Date(item.created_at).toLocaleString('hu-HU', {
+            month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+        return `
+            <div class="p-3.5 rounded-lg bg-slate-900/70 border border-slate-800 flex flex-col gap-1">
+                <div class="flex items-center justify-between text-xs text-slate-400">
+                    <span class="font-semibold text-emerald-400">Yarvis Drive Audit</span>
+                    <span>${dateStr}</span>
+                </div>
+                <p class="text-sm text-slate-200 leading-relaxed">${item.message}</p>
+            </div>
+        `;
+    }).join('');
+}
+
+// Hiányzó projekt- és eszközműveletek (Könyvelés, TIG, Fotók, Szervizintervallum)
+async function bookProjectAsIncome(id) {
+    const p = cachedProjects.find(item => item.id === id);
+    if (!p) return;
+    if (!confirm(`Könyveljük bevételként a(z) ${p.client_name} munka díját (${Number(p.estimated_price).toLocaleString('hu-HU')} Ft)?`)) return;
+    const { error } = await sb.from('nerox_finances').insert([{
+        type: 'income',
+        category: 'Munkadíj',
+        amount: p.estimated_price || 0,
+        description: `${p.client_name} – ${p.service_type || 'Szolgáltatás'}`,
+        payment_method: 'Átutalás'
+    }]);
+    if (error) alert('Hiba a könyveléskor: ' + error.message);
+    else {
+        alert('Sikeresen könyvelve a bevételek közé!');
+        loadAllData();
+    }
+}
+
+function generateProjectTig(id) {
+    const p = cachedProjects.find(item => item.id === id);
+    if (!p) return;
+    const win = window.open('', '_blank');
+    const today = new Date().toLocaleDateString('hu-HU');
+    win.document.write(`
+        <!DOCTYPE html><html lang="hu"><head><meta charset="UTF-8"><title>Teljesítésigazolás – ${p.client_name}</title>
+        <style>body{font-family:sans-serif;padding:40px;color:#111;line-height:1.6}h1{border-bottom:2px solid #0d9488;padding-bottom:8px}.box{border:1px solid #ccc;padding:16px;border-radius:6px;margin:20px 0}.signs{display:flex;justify-content:space-between;margin-top:80px}.line{border-top:1px solid #000;width:220px;text-align:center;padding-top:6px}</style>
+        </head><body>
+        <h1>TELJESÍTÉSIGAZOLÁS ÉS ÁTADÁS-ÁTVÉTELI JEGYZŐKÖNYV</h1>
+        <p><strong>Vállalkozó:</strong> Nerox Kft. (8111 Seregélyes)<br><strong>Kiállítás dátuma:</strong> ${today}</p>
+        <div class="box">
+            <p><strong>Megrendelő neve:</strong> ${p.client_name}</p>
+            <p><strong>Munkavégzés helyszíne:</strong> ${p.address || '-'}</p>
+            <p><strong>Elvégzett szolgáltatás:</strong> ${p.service_type || '-'}</p>
+            <p><strong>Megállapodott vállalási díj:</strong> ${Number(p.estimated_price || 0).toLocaleString('hu-HU')} Ft</p>
+        </div>
+        <p>Felek rögzítik, hogy a Vállalkozó a fenti munkát szerződésszerűen, hiánytalanul elvégezte, a Megrendelő a munkaterületet átvette és a teljesítést igazolja.</p>
+        <div class="signs"><div class="line">Nerox Kft. képviseletében</div><div class="line">Megrendelő aláírása</div></div>
+        <script>window.print();<\/script>
+        </body></html>
+    `);
+    win.document.close();
+}
+
+function openProjectPhotosModal(id, clientName) {
+    alert(`Fotódokumentáció (${clientName}):\nA Supabase Storage 'project-photos' bucket csatlakoztatása után itt jelennek meg az Előtte/Utána képek.`);
+}
+
+async function updateServiceInterval(id, newInterval) {
+    const val = parseInt(newInterval, 10);
+    if (!val || val < 1) return;
+    const { error } = await sb.from('nerox_assets').update({ service_interval_hours: val }).eq('id', id);
+    if (error) alert('Hiba a szervizintervallum mentésekor: ' + error.message);
+    else loadAllData();
+}
+
+// Űrlap mentések
+document.getElementById('project-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await sb.from('nerox_projects').insert([{
+        client_name: document.getElementById('p-client').value,
+        service_type: document.getElementById('p-service').value,
+        address: document.getElementById('p-address').value,
+        estimated_price: document.getElementById('p-price').value || 0,
+        status: document.getElementById('p-status').value
+    }]);
+    closeModal('project-modal');
+    e.target.reset();
+    loadAllData();
+});
+
+document.getElementById('finance-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await sb.from('nerox_finances').insert([{
+        type: document.getElementById('f-type').value,
+        category: document.getElementById('f-category').value,
+        amount: document.getElementById('f-amount').value,
+        description: document.getElementById('f-desc').value
+    }]);
+    closeModal('finance-modal');
+    e.target.reset();
+    loadAllData();
+});
+
+document.getElementById('asset-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await sb.from('nerox_assets').insert([{
+        asset_code: document.getElementById('a-code').value,
+        name: document.getElementById('a-name').value,
+        status: document.getElementById('a-status').value
+    }]);
+    closeModal('asset-modal');
+    e.target.reset();
+    loadAllData();
+});
+
+const passwordForm = document.getElementById('password-form');
+if (passwordForm) {
+    passwordForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const p1 = document.getElementById('new-password')?.value || '';
+        const p2 = document.getElementById('confirm-password')?.value || '';
+        const msgEl = document.getElementById('password-msg');
+
+        if (p1.length < 6) {
+            if (msgEl) { msgEl.textContent = 'A jelszónak legalább 6 karakterből kell állnia!'; msgEl.className = 'text-red-400 text-xs'; msgEl.classList.remove('hidden'); }
+            else alert('A jelszónak legalább 6 karakterből kell állnia!');
+            return;
+        }
+        if (p1 !== p2) {
+            if (msgEl) { msgEl.textContent = 'A két jelszó nem egyezik!'; msgEl.className = 'text-red-400 text-xs'; msgEl.classList.remove('hidden'); }
+            else alert('A két jelszó nem egyezik!');
+            return;
+        }
+
+        const { error } = await sb.auth.updateUser({ password: p1 });
+        if (error) {
+            if (msgEl) { msgEl.textContent = 'Hiba a mentés során: ' + error.message; msgEl.className = 'text-red-400 text-xs'; msgEl.classList.remove('hidden'); }
+            else alert('Hiba a mentés során: ' + error.message);
+        } else {
+            alert('Jelszavad sikeresen megváltozott!');
+            passwordForm.reset();
+            if (msgEl) msgEl.classList.add('hidden');
+            closeModal('password-modal');
+        }
+    });
+}
+
+// Navigáció és Modalok
+function switchTab(tab) {
+    document.querySelectorAll('.tab-section').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('nav-active', 'text-white'));
+    document.getElementById('section-' + tab)?.classList.remove('hidden');
+    document.getElementById('tab-' + tab)?.classList.add('nav-active');
+}
+function openModal(id) { document.getElementById(id)?.classList.remove('hidden'); }
+function closeModal(id) { document.getElementById(id)?.classList.add('hidden'); }
+
+// Gyors kalkulátor és ajánlatszöveg-másoló logika
+function calculateProjectPrice() {
+    const typeSelect = document.getElementById('calc-type');
+    const selectedOption = typeSelect?.selectedOptions?.[0];
+    const rate = parseFloat(selectedOption?.getAttribute('data-rate')) || 0;
+    const qty = parseFloat(document.getElementById('calc-qty')?.value) || 0;
+    const km = parseFloat(document.getElementById('calc-km')?.value) || 0;
+
+    const total = Math.round((rate * qty) + (km * 250));
+    const priceInput = document.getElementById('p-price');
+    if (priceInput) priceInput.value = total;
+
+    const serviceInput = document.getElementById('p-service');
+    if (serviceInput && !serviceInput.value.trim() && selectedOption) {
+        serviceInput.value = selectedOption.text.split('(')[0].trim();
+    }
+    return total;
+}
+
+async function copyQuoteText() {
+    let total = parseFloat(document.getElementById('p-price')?.value);
+    if (!total || isNaN(total)) {
+        total = calculateProjectPrice();
+    }
+    const client = document.getElementById('p-client')?.value?.trim() || 'Tisztelt Ügyfelünk';
+    const service = document.getElementById('p-service')?.value?.trim() || 'Tisztítási / Drónos szolgáltatás';
+    const formattedPrice = Number(total || 0).toLocaleString('hu-HU');
+
+    const quoteText = `Tisztelt ${client}!\n\nKöszönjük megtisztelő megkeresését! Az egyeztetett paraméterek alapján a Nerox Kft. árajánlata a következő:\n\n- Szolgáltatás: ${service}\n- Várható végösszeg: ${formattedPrice} Ft\n\nAjánlatunk tájékoztató jellegű és 30 napig érvényes. Kérdés vagy megrendelés esetén állunk rendelkezésére!\n\nÜdvözlettel,\nNerox Kft. Csapata`;
+
+    try {
+        await navigator.clipboard.writeText(quoteText);
+        const copyBtn = document.getElementById('calc-btn-copy');
+        if (copyBtn) {
+            const origText = copyBtn.textContent;
+            copyBtn.textContent = '✓ Kimásolva!';
+            copyBtn.classList.add('text-teal-400');
+            setTimeout(() => {
+                copyBtn.textContent = origText;
+                copyBtn.classList.remove('text-teal-400');
+            }, 2000);
+        }
+    } catch (err) {
+        console.error('Vágólap másolási hiba:', err);
+        alert('Nem sikerült a vágólapra másolni a szöveget.');
+    }
+}
+
+document.getElementById('calc-btn-calculate')?.addEventListener('click', calculateProjectPrice);
+document.getElementById('calc-btn-copy')?.addEventListener('click', copyQuoteText);
+
+checkAuth();
