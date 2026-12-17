@@ -1713,7 +1713,8 @@ const NEROX_TEAM = [
     { key: 'tamara', name: 'Tamara', initials: 'TA', color: 'bg-purple-600' },
     { key: 'gabor',  name: 'Gábor',  initials: 'GÁ', color: 'bg-blue-600' },
     { key: 'kacso',  name: 'Kacsó',  initials: 'KA', color: 'bg-amber-600' },
-    { key: 'tomi',   name: 'Tomi',   initials: 'TO', color: 'bg-teal-600' }
+    { key: 'tomi',   name: 'Tomi',   initials: 'TO', color: 'bg-teal-600' },
+    { key: 'yarvis', name: 'Yarvis', initials: 'AI', color: 'bg-emerald-600', alwaysOnline: true }
 ];
 
 let currentUserEmail = '';
