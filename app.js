@@ -2040,20 +2040,7 @@ function formatLastSeen(isoDate) {
     return `${diffDay} napja`;
 }
 
-// === UTOLJÁRA ELÉRHETŐ (PRESENCE) SEGÉDFÜGGVÉNYEK ===
-const lastSeenMap = {}; // { member_key: ISO string }
 
-function formatLastSeen(isoDate) {
-    if (!isoDate) return '';
-    const diffSec = Math.floor((Date.now() - new Date(isoDate).getTime()) / 1000);
-    if (diffSec < 60) return '1 perce';
-    const diffMin = Math.floor(diffSec / 60);
-    if (diffMin < 60) return `${diffMin} perce`;
-    const diffHour = Math.floor(diffMin / 60);
-    if (diffHour < 24) return `${diffHour} órája`;
-    const diffDay = Math.floor(diffHour / 24);
-    return `${diffDay} napja`;
-}
 
 async function fetchLastSeenData() {
     try {
