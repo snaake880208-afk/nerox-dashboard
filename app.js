@@ -2112,13 +2112,16 @@ let chatChannel = null;
 let unreadChatCount = 0;
 
 function resolveTeamMemberKey(email) {
-    const e = (email || '').toLowerCase();
-    if (e.includes('fanni')) return 'fanni';
-    if (e.includes('tamara')) return 'tamara';
-    if (e.includes('gabor')) return 'gabor';
-    if (e.includes('kacso')) return 'kacso';
-    // Alapértelmezettként a snaake880208 fiókot és másokat Tomihoz / első elérhetőhöz rendeljük
-    return 'tomi';
+    if (!email) return null;
+    const e = email.toLowerCase();
+
+    if (e.includes('snaake880208')) return 'tomi'; // vagy ahogy a te kulcsod szerepel a NEROX_TEAM-ben
+    if (e.includes('gabor') || e.includes('gabi') || e.includes('gyarmati1992@gmail.com')) return 'gabor';
+    if (e.includes('fanni') || e.includes('fannikakulacs@gmail.com')) return 'fanni';
+    if (e.includes('tamara') || e.includes('tammmara.noemi@gmail.com')) return 'tamara';
+    if (e.includes('kacso') || e.includes('berkula.katalin4@gmail.com')) return 'kacso';
+
+    return null;
 }
 
 function getDisplayNameFromEmail(email) {
