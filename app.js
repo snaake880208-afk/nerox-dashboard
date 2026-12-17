@@ -645,6 +645,32 @@ async function loadWeatherWidget() {
         const windEl = document.getElementById('weather-wind');
         const rainEl = document.getElementById('weather-rain');
         const badgeEl = document.getElementById('drone-flight-badge');
+        const dewpointEl = document.getElementById('weather-dewpoint');
+        const washBadgeEl = document.getElementById('weather-wash-badge');
+
+        const tempC = current.temperature_2m;
+        const humidity = current.relative_humidity_2m ?? 0;
+        const windSpeed = current.wind_speed_10m;
+        const rain = current.precipitation;
+
+        // Harmatpont számítás Magnus-formulával
+        const a = 17.27;
+        const b = 237.7;
+        const alpha = ((a * tempC) / (b + tempC)) + Math.log(humidity / 100);
+        const dewPoint = (b * alpha) / (a - alpha);
+
+        if (dewpointEl) dewpointEl.textContent = `${dewPoint.toFixed(1)} °C`;
+
+        if (washBadgeEl) {
+            const isWashSuitable = tempC >= 5 && rain === 0 && windSpeed <= 25 && (tempC - dewPoint) >= 2;
+            if (isWashSuitable) {
+                washBadgeEl.textContent = 'MOSÁSRA ALKALMAS';
+                washBadgeEl.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-900/80 text-emerald-300 border border-emerald-600/50';
+            } else {
+                washBadgeEl.textContent = 'MOSÁSRA NEM ALKALMAS';
+                washBadgeEl.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-900/80 text-rose-300 border border-rose-600/50';
+            }
+        }
 
         if (tempEl) tempEl.textContent = `${Math.round(current.temperature_2m)} °C`;
         if (windEl) windEl.textContent = `${Math.round(current.wind_speed_10m)} km/h`;
