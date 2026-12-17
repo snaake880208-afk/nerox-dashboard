@@ -380,9 +380,74 @@ function getTaskAssigneeBadge(assignedTo) {
     return `<span class="px-2 py-0.5 rounded text-xs font-semibold border ${colorClass} inline-flex items-center gap-1"><i class="fa-solid fa-user text-[10px]"></i>${name}</span>`;
 }
 
+function ensureOverviewTasksCard() {
+    if (document.getElementById('overview-tasks-card')) return;
+    const overviewSection = document.getElementById('section-overview');
+    if (!overviewSection) return;
+    const gridTwoCol = overviewSection.querySelector('.grid.grid-cols-1.lg\\:grid-cols-2');
+    const card = document.createElement('div');
+    card.id = 'overview-tasks-card';
+    card.className = 'glass-card p-4 border border-teal-500/20';
+    card.innerHTML = `
+        <div class="flex justify-between items-center mb-3">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-list-check text-teal-400"></i>
+                <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300">Aktív Csapatfeladatok & Megbízások</h2>
+            </div>
+            <div class="flex items-center gap-2">
+                <span id="overview-tasks-count" class="text-xs px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/30">0 feladat</span>
+                <button onclick="switchTab('tasks')" class="text-xs text-teal-400 hover:underline">Összes feladat</button>
+            </div>
+        </div>
+        <div id="overview-tasks-list" class="space-y-2 text-sm"></div>
+    `;
+    if (gridTwoCol) {
+        overviewSection.insertBefore(card, gridTwoCol);
+    } else {
+        overviewSection.appendChild(card);
+    }
+}
+
+function renderOverviewTasks(tasks) {
+    ensureOverviewTasksCard();
+    const listEl = document.getElementById('overview-tasks-list');
+    const countEl = document.getElementById('overview-tasks-count');
+    if (!listEl) return;
+
+    const pendingTasks = (tasks || []).filter(t => t.status !== 'done' && !t.is_completed);
+    if (countEl) countEl.textContent = `${pendingTasks.length} függőben`;
+
+    if (!pendingTasks.length) {
+        listEl.innerHTML = '<p class="text-slate-500 text-xs py-1">Nincs aktív függőben lévő feladat. Minden teendő elvégezve!</p>';
+        return;
+    }
+
+    listEl.innerHTML = pendingTasks.slice(0, 5).map(t => {
+        const dueText = t.due_date ? new Date(t.due_date).toLocaleDateString('hu-HU') : 'Nincs határidő';
+        return `
+            <div class="p-2.5 bg-slate-900/80 border border-slate-800 rounded-lg flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                    <input type="checkbox" onchange="toggleTaskCompleted('${t.id}', false)" class="w-4 h-4 rounded accent-teal-500 bg-slate-800 border-slate-700 cursor-pointer flex-shrink-0" title="Készre jelölés">
+                    <div class="min-w-0">
+                        <div class="font-medium text-white text-xs md:text-sm truncate">${t.title}</div>
+                        <div class="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
+                            <span><i class="fa-regular fa-calendar mr-1"></i>${dueText}</span>
+                            ${t.description ? `<span class="truncate max-w-[150px] sm:max-w-xs text-slate-500">• ${t.description}</span>` : ''}
+                        </div>
+                    </div>
+                </div>
+                <div class="flex-shrink-0">
+                    ${getTaskAssigneeBadge(t.assigned_to || (t.title?.startsWith('[AEGIS]') ? 'Aegis' : null))}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
 function renderTasks(tasks) {
     cachedTasks = tasks;
     ensureTasksSection();
+    renderOverviewTasks(tasks);
 
     const container = document.getElementById('full-tasks-list');
     if (!container) return;
