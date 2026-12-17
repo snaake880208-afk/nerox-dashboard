@@ -957,6 +957,7 @@ function createProjectCardHtml(p) {
                 <select onchange="updateProjectStatus('${p.id}', this.value)" class="text-xs bg-slate-800 border border-slate-700 text-teal-300 rounded px-2 py-1 cursor-pointer focus:outline-none focus:border-teal-500">
                     ${PROJECT_STAGES.map(s => '<option value="' + s + '" ' + (p.status === s ? 'selected' : '') + '>' + s + '</option>').join('')}
                 </select>
+                <button onclick="shareProjectDetails('${p.id}')" class="text-xs px-2 py-1 bg-teal-700/30 hover:bg-teal-700/50 text-teal-300 border border-teal-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Munkalap és navigáció megosztása (WhatsApp / Viber / SMS / vágólap)"><i class="fa-solid fa-share-nodes"></i><span>Megosztás</span></button>
                 <button onclick="bookProjectAsIncome('${p.id}')" class="text-xs px-2 py-1 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border border-emerald-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Összeg könyvelése bevételként"><i class="fa-solid fa-coins"></i><span>Könyvel</span></button>
                 <button onclick="generateProjectTig('${p.id}')" class="text-xs px-2 py-1 bg-blue-600/30 hover:bg-blue-600/50 text-blue-300 border border-blue-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Teljesítésigazolás és Jegyzőkönyv generálása / nyomtatása"><i class="fa-solid fa-file-contract"></i><span>TIG</span></button>
                 <button onclick="openProjectPhotosModal('${p.id}', '${(p.client_name || '').replace(/'/g, "\\'")}')" class="text-xs px-2 py-1 bg-purple-600/30 hover:bg-purple-600/50 text-purple-300 border border-purple-500/40 rounded transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Munkához tartozó fotók (Előtte/Utána)"><i class="fa-solid fa-camera"></i><span>Fotók</span></button>
@@ -975,6 +976,50 @@ function createProjectCardHtml(p) {
             </div>
         </div>
     `;
+}
+
+async function shareProjectDetails(id) {
+    const p = (cachedProjects || []).find(item => item.id === id);
+    if (!p) {
+        alert('A keresett munka nem található.');
+        return;
+    }
+    const mapsLink = p.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}` : 'Nincs megadva cím';
+    const priceStr = Number(p.estimated_price || 0).toLocaleString('hu-HU') + ' Ft';
+    
+    const textToShare = `🔷 NEROX KFT. - MUNKALAP 🔷\n` +
+        `👤 Ügyfél: ${p.client_name || '-'}\n` +
+        `🛠 Szolgáltatás: ${p.service_type || '-'}\n` +
+        `📍 Cím: ${p.address || 'Nincs megadva'}\n` +
+        `🗺 Navigáció: ${mapsLink}\n` +
+        `💰 Összeg: ${priceStr}\n` +
+        `📊 Státusz: ${p.status || 'Érdeklődés'}\n` +
+        (p.next_service_date ? `📅 Köv. szerviz: ${p.next_service_date}\n` : '') +
+        `\nKiadta: Nerox Irányítópult`;
+
+    if (navigator.share) {
+        try {
+            await navigator.share({
+                title: `Nerox Munkalap - ${p.client_name}`,
+                text: textToShare
+            });
+            return;
+        } catch (err) {
+            if (err.name === 'AbortError') return;
+        }
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+            await navigator.clipboard.writeText(textToShare);
+            alert(`✅ A(z) "${p.client_name}" munka adatai és a navigációs link a vágólapra másolva!\nBeilleszthető WhatsApp-ba, Viberbe vagy SMS-be.`);
+            return;
+        } catch (clipErr) {
+            console.error('Vágólap hiba:', clipErr);
+        }
+    }
+
+    prompt('Másold ki a munka adatait:', textToShare);
 }
 
 async function advanceProjectStatus(id, currentStatus) {
