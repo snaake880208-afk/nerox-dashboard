@@ -1707,3 +1707,255 @@ document.getElementById('calc-btn-calculate')?.addEventListener('click', calcula
 document.getElementById('calc-btn-copy')?.addEventListener('click', copyQuoteText);
 
 checkAuth();
+// === NEROX ONLINE AVATAROK ÉS LEBEGŐ CSAPAT-ÜZENŐFAL ===
+const NEROX_TEAM = [
+    { key: 'fanni',  name: 'Fanni',  initials: 'FA', color: 'bg-pink-600' },
+    { key: 'tamara', name: 'Tamara', initials: 'TA', color: 'bg-purple-600' },
+    { key: 'gabor',  name: 'Gábor',  initials: 'GÁ', color: 'bg-blue-600' },
+    { key: 'kacso',  name: 'Kacsó',  initials: 'KA', color: 'bg-amber-600' },
+    { key: 'tomi',   name: 'Tomi',   initials: 'TO', color: 'bg-teal-600' }
+];
+
+let currentUserEmail = '';
+let currentUserName = '';
+let onlineMemberKeys = new Set();
+let chatChannel = null;
+let unreadChatCount = 0;
+
+function resolveTeamMemberKey(email) {
+    const e = (email || '').toLowerCase();
+    if (e.includes('fanni')) return 'fanni';
+    if (e.includes('tamara')) return 'tamara';
+    if (e.includes('gabor')) return 'gabor';
+    if (e.includes('kacso')) return 'kacso';
+    // Alapértelmezettként a snaake880208 fiókot és másokat Tomihoz / első elérhetőhöz rendeljük
+    return 'tomi';
+}
+
+function getDisplayNameFromEmail(email) {
+    const key = resolveTeamMemberKey(email);
+    const found = NEROX_TEAM.find(m => m.key === key);
+    return found ? found.name : (email ? email.split('@')[0] : 'Tag');
+}
+
+// 1. Online avatarok sáv létrehozása a fejlécben
+function ensureOnlineAvatarsBar() {
+    if (document.getElementById('nerox-online-bar')) return;
+    const header = document.querySelector('header') || document.getElementById('app-screen')?.firstElementChild;
+    if (!header) return;
+
+    const bar = document.createElement('div');
+    bar.id = 'nerox-online-bar';
+    bar.className = 'flex items-center gap-2 px-4 py-1.5 bg-slate-900/70 border-t border-slate-800/80 overflow-x-auto';
+    header.appendChild(bar);
+    renderOnlineAvatars();
+}
+
+function renderOnlineAvatars() {
+    const bar = document.getElementById('nerox-online-bar');
+    if (!bar) return;
+
+    bar.innerHTML = `
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1 whitespace-nowrap">Csapat:</span>
+        <div class="flex items-center gap-2">
+            ${NEROX_TEAM.map(m => {
+                const isOnline = onlineMemberKeys.has(m.key);
+                return `
+                    <div class="relative flex items-center gap-1.5 pr-2 py-0.5 rounded-full bg-slate-800/70 border ${isOnline ? 'border-emerald-500/40' : 'border-slate-700/60'}" title="${m.name} – ${isOnline ? 'Online' : 'Offline'}">
+                        <div class="relative w-6 h-6 rounded-full ${m.color} text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0">
+                            ${m.initials}
+                            <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-slate-900 ${isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}"></span>
+                        </div>
+                        <span class="text-[11px] ${isOnline ? 'text-white font-medium' : 'text-slate-400'}">${m.name}</span>
+                    </div>
+                `;
+            }).join('')}
+        </div>
+    `;
+}
+
+// 2. Lebegő üzenőfal gomb és ablak létrehozása
+function ensureFloatingChatWidget() {
+    if (document.getElementById('nerox-chat-toggle')) return;
+
+    const btn = document.createElement('button');
+    btn.id = 'nerox-chat-toggle';
+    btn.type = 'button';
+    btn.className = 'fixed bottom-5 right-5 z-50 w-13 h-13 p-3.5 rounded-full bg-teal-600 hover:bg-teal-500 text-white shadow-xl shadow-teal-950/60 flex items-center justify-center transition cursor-pointer';
+    btn.innerHTML = `
+        <i class="fa-solid fa-comments text-xl"></i>
+        <span id="nerox-chat-badge" class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center border-2 border-slate-950">0</span>
+    `;
+    btn.onclick = toggleFloatingChat;
+    document.body.appendChild(btn);
+
+    const panel = document.createElement('div');
+    panel.id = 'nerox-chat-panel';
+    panel.className = 'hidden fixed bottom-20 right-4 sm:right-5 z-50 w-[calc(100vw-2rem)] sm:w-96 max-h-[70vh] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden';
+    panel.innerHTML = `
+        <div class="px-4 py-3 bg-slate-800/90 border-b border-slate-700 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-comments text-teal-400"></i>
+                <div>
+                    <div class="text-sm font-bold text-white leading-tight">Nerox Üzenőfal</div>
+                    <div class="text-[11px] text-slate-400" id="nerox-chat-online-count">0 tag online</div>
+                </div>
+            </div>
+            <button type="button" onclick="toggleFloatingChat()" class="text-slate-400 hover:text-white p-1 cursor-pointer" title="Bezárás">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+        <div id="nerox-chat-messages" class="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[220px] max-h-[45vh] bg-slate-950/60"></div>
+        <form id="nerox-chat-form" class="p-2.5 bg-slate-900 border-t border-slate-800 flex items-center gap-2">
+            <input type="text" id="nerox-chat-input" placeholder="Írj üzenetet a csapatnak..." autocomplete="off" class="flex-1 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-teal-500">
+            <button type="submit" class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-semibold cursor-pointer transition flex-shrink-0">
+                <i class="fa-solid fa-paper-plane"></i>
+            </button>
+        </form>
+    `;
+    document.body.appendChild(panel);
+
+    document.getElementById('nerox-chat-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = document.getElementById('nerox-chat-input');
+        const text = (input.value || '').trim();
+        if (!text) return;
+
+        input.value = '';
+        const { error } = await sb.from('nerox_messages').insert([{
+            sender_email: currentUserEmail || 'ismeretlen@nerox.hu',
+            sender_name: currentUserName || 'Csapattag',
+            message: text
+        }]);
+        if (error) {
+            alert('Üzenetküldési hiba: ' + error.message);
+        }
+    });
+}
+
+function toggleFloatingChat() {
+    const panel = document.getElementById('nerox-chat-panel');
+    const badge = document.getElementById('nerox-chat-badge');
+    if (!panel) return;
+    panel.classList.toggle('hidden');
+    if (!panel.classList.contains('hidden')) {
+        unreadChatCount = 0;
+        if (badge) badge.classList.add('hidden');
+        const list = document.getElementById('nerox-chat-messages');
+        if (list) list.scrollTop = list.scrollHeight;
+        document.getElementById('nerox-chat-input')?.focus();
+    }
+}
+
+function appendChatMessage(msg, shouldScroll = true) {
+    const list = document.getElementById('nerox-chat-messages');
+    if (!list) return;
+
+    const isMine = msg.sender_email === currentUserEmail;
+    const timeStr = msg.created_at
+        ? new Date(msg.created_at).toLocaleTimeString('hu-HU', { hour: '2-digit', minute: '2-digit' })
+        : '';
+
+    const el = document.createElement('div');
+    el.className = `flex flex-col ${isMine ? 'items-end' : 'items-start'}`;
+    el.innerHTML = `
+        <div class="text-[10px] text-slate-400 mb-0.5 px-1">
+            ${isMine ? 'Te' : msg.sender_name} • ${timeStr}
+        </div>
+        <div class="max-w-[85%] px-3 py-2 rounded-2xl text-xs md:text-sm break-words whitespace-pre-wrap ${
+            isMine
+                ? 'bg-teal-600 text-white rounded-br-sm'
+                : 'bg-slate-800 text-slate-100 border border-slate-700/70 rounded-bl-sm'
+        }"></div>
+    `;
+    el.lastElementChild.textContent = msg.message;
+    list.appendChild(el);
+
+    if (shouldScroll) {
+        list.scrollTop = list.scrollHeight;
+    }
+}
+
+async function loadInitialChatMessages() {
+    const list = document.getElementById('nerox-chat-messages');
+    if (!list) return;
+    const { data, error } = await sb
+        .from('nerox_messages')
+        .select('*')
+        .order('created_at', { ascending: true })
+        .limit(50);
+
+    if (error) {
+        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-4">Az üzenőfal betöltése sikertelen.</p>';
+        return;
+    }
+
+    list.innerHTML = '';
+    if (!data || data.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-4">Még nincs üzenet. Köszönj be a csapatnak!</p>';
+        return;
+    }
+    data.forEach(m => appendChatMessage(m, false));
+    list.scrollTop = list.scrollHeight;
+}
+
+async function initTeamPresenceAndChat() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return;
+
+    currentUserEmail = session.user.email || '';
+    currentUserName = getDisplayNameFromEmail(currentUserEmail);
+    const myKey = resolveTeamMemberKey(currentUserEmail);
+
+    ensureOnlineAvatarsBar();
+    ensureFloatingChatWidget();
+    await loadInitialChatMessages();
+
+    if (chatChannel) return;
+
+    chatChannel = sb.channel('nerox-team-live', {
+        config: { presence: { key: myKey } }
+    });
+
+    chatChannel
+        .on('presence', { event: 'sync' }, () => {
+            const state = chatChannel.presenceState();
+            onlineMemberKeys = new Set(Object.keys(state));
+            renderOnlineAvatars();
+            const countEl = document.getElementById('nerox-chat-online-count');
+            if (countEl) countEl.textContent = `${onlineMemberKeys.size} tag online`;
+        })
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'nerox_messages' }, (payload) => {
+            const list = document.getElementById('nerox-chat-messages');
+            if (list && list.querySelector('p')) list.innerHTML = '';
+            appendChatMessage(payload.new, true);
+
+            const panel = document.getElementById('nerox-chat-panel');
+            const badge = document.getElementById('nerox-chat-badge');
+            if (panel && panel.classList.contains('hidden') && payload.new.sender_email !== currentUserEmail) {
+                unreadChatCount += 1;
+                if (badge) {
+                    badge.textContent = unreadChatCount;
+                    badge.classList.remove('hidden');
+                }
+            }
+        })
+        .subscribe(async (status) => {
+            if (status === 'SUBSCRIBED') {
+                await chatChannel.track({
+                    key: myKey,
+                    name: currentUserName,
+                    email: currentUserEmail,
+                    online_at: new Date().toISOString()
+                });
+            }
+        });
+}
+
+// Indítás bejelentkezés után
+sb.auth.onAuthStateChange((event, session) => {
+    if (session) {
+        setTimeout(initTeamPresenceAndChat, 300);
+    }
+});
+initTeamPresenceAndChat();
