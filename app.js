@@ -200,6 +200,8 @@ async function loadAllData() {
     const allTasks = tasksRes?.data || [];
     renderProjects(projectsRes.data || []);
     renderFinances(financesRes.data || []);
+    ensureFinanceFilters();
+    applyFinanceFilters();
     renderAssets(assetsRes.data || []);
     renderLogs(logsRes.data || []);
     renderDriveLogs(driveRes.data || []);
