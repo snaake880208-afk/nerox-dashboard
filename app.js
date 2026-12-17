@@ -2086,9 +2086,10 @@ function renderOnlineAvatars() {
         <div class="flex items-center gap-2">
             ${NEROX_TEAM.map(m => {
                 const isOnline = m.alwaysOnline || onlineMemberKeys.has(m.key);
+                const lastSeen = typeof lastSeenMap !== 'undefined' ? lastSeenMap[m.key] : null;
                 const statusLabel = m.alwaysOnline
                     ? 'Online'
-                    : (isOnline ? 'Most' : formatLastSeen(lastSeenMap[m.key]));
+                    : (isOnline ? 'Most' : (typeof formatLastSeen === 'function' ? formatLastSeen(lastSeen) : ''));
                 const titleText = m.alwaysOnline
                     ? `${m.name} – Mindig elérhető (AI)`
                     : (isOnline
