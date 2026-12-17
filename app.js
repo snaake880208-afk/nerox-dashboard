@@ -368,6 +368,7 @@ function renderCompliance(tasks, logs) {
         : '<p class="text-slate-500 text-xs py-2">Nincs lezárt tétel.</p>';
 }
 
+
 async function toggleComplianceResolved(id, currentStatus) {
     const { error } = await sb.from('nerox_ai_logs').update({ is_resolved: !currentStatus }).eq('id', id);
     if (error) {
