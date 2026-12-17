@@ -1030,8 +1030,14 @@ function renderProjects(projects) {
 
     const active = projects.filter(p => p.status !== 'Lezárva');
     const quotes = projects.filter(p => p.status === 'Árajánlat kiküldve');
+    const pipelineTotal = active.reduce((sum, p) => sum + (Number(p.estimated_price) || 0), 0);
     document.getElementById('kpi-active-projects').textContent = active.length + ' db';
-    document.getElementById('kpi-open-quotes').textContent = quotes.length + ' függő ajánlat';
+    document.getElementById('kpi-open-quotes').textContent = `${quotes.length} ajánlat • ${pipelineTotal.toLocaleString('hu-HU')} Ft`;
+
+    const projectsHeading = document.querySelector('#section-projects h2');
+    if (projectsHeading) {
+        projectsHeading.innerHTML = `Munkák és Projektek <span class="text-xs font-normal text-teal-300 ml-2 bg-teal-950/80 border border-teal-500/40 px-2.5 py-0.5 rounded-full font-mono"><i class="fa-solid fa-sack-dollar text-teal-400 mr-1"></i>Pipeline: ${pipelineTotal.toLocaleString('hu-HU')} Ft (${active.length} aktív)</span>`;
+    }
 
     const overviewHtml = active.slice(0, 5).map(p => createProjectCardHtml(p)).join('') || '<p class="text-slate-500 text-sm">Még nincs rögzített munka.</p>';
     document.getElementById('overview-projects-list').innerHTML = overviewHtml;
