@@ -2577,6 +2577,56 @@ async function runMesterPlanner() {
     if (statusEl) statusEl.textContent = 'Munkaterv elkészült!';
     if (btn) btn.disabled = false;
 }
+function copyMesterPlan() {
+    const content = document.getElementById('mester-result-content')?.textContent || '';
+    const statusEl = document.getElementById('mester-status');
+    if (!content) return;
+
+    navigator.clipboard.writeText(content).then(() => {
+        if (statusEl) statusEl.textContent = 'Munkaterv vágólapra másolva!';
+    }).catch(() => {
+        if (statusEl) statusEl.textContent = 'Másolás sikertelen – jelöld ki és másold kézzel.';
+    });
+}
+
+function printMesterPlan() {
+    const content = document.getElementById('mester-result-content')?.textContent || '';
+    if (!content) return;
+
+    const win = window.open('', '_blank', 'width=820,height=900');
+    if (!win) {
+        alert('A böngésző blokkolta a felugró ablakot. Engedélyezd a nyomtatáshoz!');
+        return;
+    }
+
+    const safeText = content
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    win.document.write(`<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <title>Nerox Kft. – Munkaterv</title>
+    <style>
+        body { font-family: Arial, sans-serif; color: #0f172a; padding: 32px; line-height: 1.6; }
+        h1 { font-size: 20px; margin: 0 0 4px 0; color: #0f766e; }
+        .meta { font-size: 12px; color: #475569; margin-bottom: 20px; border-bottom: 2px solid #0f766e; padding-bottom: 10px; }
+        pre { font-family: inherit; white-space: pre-wrap; font-size: 14px; margin: 0; }
+        @media print { body { padding: 16px; } }
+    </style>
+</head>
+<body>
+    <h1>NEROX KFT. – KIVITELEZÉSI ÉS MUNKATERV</h1>
+    <div class="meta">Generálva: ${new Date().toLocaleString('hu-HU')}</div>
+    <pre>${safeText}</pre>
+</body>
+</html>`);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 250);
+}
 // Indítás bejelentkezés után
 sb.auth.onAuthStateChange((event, session) => {
     if (session) {
