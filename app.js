@@ -2025,6 +2025,61 @@ function ensureOnlineAvatarsBar() {
 }
 
 function renderOnlineAvatars() {
+    // === UTOLJÁRA ELÉRHETŐ (PRESENCE) SEGÉDFÜGGVÉNYEK ===
+const lastSeenMap = {}; // { member_key: ISO string }
+
+function formatLastSeen(isoDate) {
+    if (!isoDate) return '';
+    const diffSec = Math.floor((Date.now() - new Date(isoDate).getTime()) / 1000);
+    if (diffSec < 60) return '1 perce';
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin} perce`;
+    const diffHour = Math.floor(diffMin / 60);
+    if (diffHour < 24) return `${diffHour} órája`;
+    const diffDay = Math.floor(diffHour / 24);
+    return `${diffDay} napja`;
+}
+
+async function fetchLastSeenData() {
+    try {
+        const { data, error } = await supabaseClient
+            .from('nerox_presence')
+            .select('member_key, last_seen');
+        if (!error && Array.isArray(data)) {
+            data.forEach(row => {
+                if (row.member_key && row.last_seen) {
+                    lastSeenMap[row.member_key] = row.last_seen;
+                }
+            });
+            renderOnlineAvatars();
+        }
+    } catch (e) {
+        console.warn('Presence betöltési hiba:', e);
+    }
+}
+
+async function updateMyLastSeen() {
+    try {
+        const { data: { user } } = await supabaseClient.auth.getUser();
+        if (!user) return;
+        const myKey = typeof resolveTeamMemberKey === 'function'
+            ? resolveTeamMemberKey(user.email)
+            : null;
+        if (!myKey) return;
+        const member = NEROX_TEAM.find(m => m.key === myKey);
+        await supabaseClient
+            .from('nerox_presence')
+            .upsert({
+                member_key: myKey,
+                display_name: member ? member.name : myKey,
+                last_seen: new Date().toISOString()
+            });
+    } catch (e) {
+        console.warn('Presence mentési hiba:', e);
+    }
+}
+
+function renderOnlineAvatars() {
     const bar = document.getElementById('nerox-online-bar');
     if (!bar) return;
 
@@ -2032,20 +2087,43 @@ function renderOnlineAvatars() {
         <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1 whitespace-nowrap">Csapat:</span>
         <div class="flex items-center gap-2">
             ${NEROX_TEAM.map(m => {
-                const isOnline = onlineMemberKeys.has(m.key);
+                const isOnline = m.alwaysOnline || onlineMemberKeys.has(m.key);
+                const statusLabel = m.alwaysOnline
+                    ? 'Online'
+                    : (isOnline ? 'Most' : formatLastSeen(lastSeenMap[m.key]));
+                const titleText = m.alwaysOnline
+                    ? `${m.name} – Mindig elérhető (AI)`
+                    : (isOnline
+                        ? `${m.name} – Online (most)`
+                        : `${m.name} – Utoljára elérhető: ${statusLabel || 'nincs adat'}`);
+
                 return `
-                    <div class="relative flex items-center gap-1.5 pr-2 py-0.5 rounded-full bg-slate-800/70 border ${isOnline ? 'border-emerald-500/40' : 'border-slate-700/60'}" title="${m.name} – ${isOnline ? 'Online' : 'Offline'}">
+                    <div class="relative flex items-center gap-1.5 pr-2 py-0.5 rounded-full bg-slate-800/70 border ${isOnline ? 'border-emerald-500/40' : 'border-slate-700/60'}" title="${titleText}">
                         <div class="relative w-6 h-6 rounded-full ${m.color} text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0">
                             ${m.initials}
                             <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-slate-900 ${isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}"></span>
                         </div>
-                        <span class="text-[11px] ${isOnline ? 'text-white font-medium' : 'text-slate-400'}">${m.name}</span>
+                        <div class="flex items-baseline gap-1 leading-none">
+                            <span class="text-[11px] ${isOnline ? 'text-white font-medium' : 'text-slate-400'}">${m.name}</span>
+                            ${statusLabel ? `<span class="text-[9px] ${isOnline ? 'text-emerald-400' : 'text-slate-500'}">${statusLabel}</span>` : ''}
+                        </div>
                     </div>
                 `;
             }).join('')}
         </div>
     `;
 }
+
+// Indítás és 60 másodperces frissítés
+setTimeout(() => {
+    updateMyLastSeen();
+    fetchLastSeenData();
+}, 2000);
+
+setInterval(() => {
+    updateMyLastSeen();
+    fetchLastSeenData();
+}, 60000);
 
 // 2. Lebegő üzenőfal gomb és ablak létrehozása
 function ensureFloatingChatWidget() {
