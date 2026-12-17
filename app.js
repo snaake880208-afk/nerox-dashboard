@@ -1059,9 +1059,165 @@ function ensureAssetFilters() {
     list.parentNode.insertBefore(filterBar, list);
 }
 
+async function performAssetMaintenance(id, code, name) {
+    if (!confirm(`Biztosan elvégezted a karbantartást a következő gépen?\n\n${code} - ${name}\n\nEz nullázza az üzemórát és üzemképes állapotba állítja az eszközt.`)) return;
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const { error: assetError } = await sb.from('nerox_assets').update({
+        operating_hours: 0,
+        status: 'Üzemképes',
+        last_service_date: todayStr
+    }).eq('id', id);
+
+    if (assetError) {
+        alert('Hiba a gép karbantartásának mentésekor: ' + assetError.message);
+        return;
+    }
+
+    await sb.from('nerox_ai_logs').insert([{
+        agent_name: 'Redqueen',
+        log_type: 'info',
+        message: `${code} (${name}) karbantartása elvégezve a dashboardról. Üzemóra nullázva, eszköz újra üzemkész állapotban.`
+    }]);
+
+    alert(`✅ ${code} karbantartása sikeresen elmentve! Üzemóra nullázva.`);
+    loadAllData();
+}
+
+async function addAssetOperatingHours(id, code, name, currentHours) {
+    const input = prompt(`Hány üzemórát dolgozott a gép (${code} - ${name})?\nJelenlegi állás: ${currentHours || 0} óra\n\nAdd meg a hozzáadandó órák számát:`, '5');
+    if (!input) return;
+    const added = parseFloat(input.replace(',', '.'));
+    if (isNaN(added) || added <= 0) {
+        alert('Érvénytelen óraszám!');
+        return;
+    }
+
+    const newHours = Math.round(((parseFloat(currentHours) || 0) + added) * 10) / 10;
+    const { error } = await sb.from('nerox_assets').update({
+        operating_hours: newHours
+    }).eq('id', id);
+
+    if (error) {
+        alert('Hiba az üzemóra frissítésekor: ' + error.message);
+    } else {
+        loadAllData();
+    }
+}
+
+function exportAssetsCsv() {
+    let data = cachedAssets || [];
+    if (assetFilterStatus === 'attention') {
+        data = data.filter(a => a.status !== 'Üzemképes');
+    } else if (assetFilterStatus !== 'all') {
+        data = data.filter(a => a.status === assetFilterStatus);
+    }
+    if (assetSearchQuery) {
+        data = data.filter(a =>
+            (a.name && a.name.toLowerCase().includes(assetSearchQuery)) ||
+            (a.asset_code && a.asset_code.toLowerCase().includes(assetSearchQuery))
+        );
+    }
+    if (!data.length) {
+        alert('Nincs exportálható eszköz a megadott szűrési feltételekkel.');
+        return;
+    }
+    const header = ['Eszközkód', 'Név', 'Státusz', 'Üzemóra', 'Szerviz intervallum (óra)', 'Utolsó szerviz'];
+    const rows = data.map(a => [
+        `"${(a.asset_code || '').replace(/"/g, '""')}"`,
+        `"${(a.name || '').replace(/"/g, '""')}"`,
+        `"${(a.status || '').replace(/"/g, '""')}"`,
+        a.operating_hours || 0,
+        a.service_interval_hours || 50,
+        `"${a.last_service_date || ''}"`
+    ]);
+    const csvContent = '\uFEFF' + [header.join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `nerox_eszkozok_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
+
+function renderAssetMaintenanceBanner() {
+    const list = document.getElementById('full-assets-list');
+    if (!list) return;
+
+    let banner = document.getElementById('asset-maintenance-banner');
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'asset-maintenance-banner';
+        banner.className = 'col-span-full mb-3';
+        list.parentNode.insertBefore(banner, list);
+    }
+
+    const dueAssets = (cachedAssets || []).filter(a => {
+        const interval = Number(a.service_interval_hours) || 50;
+        const hours = Number(a.operating_hours) || 0;
+        return hours >= interval || a.status === 'Karbantartásra vár' || a.status === 'Szervizben';
+    });
+
+    if (dueAssets.length === 0) {
+        banner.innerHTML = `
+            <div class="p-3 bg-emerald-950/30 border border-emerald-500/30 rounded-lg flex items-center justify-between text-xs">
+                <span class="text-emerald-300 font-medium flex items-center gap-2">
+                    <i class="fa-solid fa-circle-check text-emerald-400"></i> Minden gép és eszköz üzemkész állapotban van.
+                </span>
+                <span class="text-slate-400">${(cachedAssets || []).length} regisztrált eszköz</span>
+            </div>
+        `;
+        return;
+    }
+
+    banner.innerHTML = `
+        <div class="p-4 bg-amber-950/40 border border-amber-600/40 rounded-xl space-y-3">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-triangle-exclamation text-amber-400 text-base animate-pulse"></i>
+                    <h3 class="font-bold text-sm text-amber-200 uppercase tracking-wider">Karbantartásra váró eszközök (${dueAssets.length} db)</h3>
+                </div>
+                <span class="text-[11px] px-2 py-0.5 rounded bg-amber-900/60 text-amber-300 border border-amber-500/30 font-semibold">Szerviz szükséges</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
+                ${dueAssets.map(a => {
+                    const interval = Number(a.service_interval_hours) || 50;
+                    const hours = Number(a.operating_hours) || 0;
+                    const escapedName = (a.name || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                    const escapedCode = (a.asset_code || '').replace(/'/g, "\\'");
+                    return `
+                        <div class="p-3 bg-slate-900/90 border border-amber-500/40 rounded-lg flex flex-col justify-between gap-2 shadow-sm">
+                            <div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-mono font-bold text-xs px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-500/30">${a.asset_code}</span>
+                                    <span class="text-xs font-bold text-rose-400 font-mono">${hours} / ${interval} óra</span>
+                                </div>
+                                <div class="font-semibold text-white text-sm mt-1.5 truncate" title="${a.name}">${a.name}</div>
+                                <div class="text-[11px] text-slate-400 mt-0.5">Státusz: <span class="text-amber-300 font-medium">${a.status}</span></div>
+                            </div>
+                            <div class="flex items-center gap-2 pt-2 border-t border-slate-800">
+                                <button onclick="performAssetMaintenance('${a.id}', '${escapedCode}', '${escapedName}')" class="flex-1 py-1 px-2 bg-teal-600 hover:bg-teal-500 text-white rounded text-xs font-semibold transition flex items-center justify-center gap-1 shadow cursor-pointer" title="Karbantartás készre jelentése és üzemóra nullázása">
+                                    <i class="fa-solid fa-wrench text-[11px]"></i> <span>Szerviz kész</span>
+                                </button>
+                                <button onclick="addAssetOperatingHours('${a.id}', '${escapedCode}', '${escapedName}', ${hours})" class="py-1 px-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs transition cursor-pointer flex items-center gap-1" title="Üzemóra hozzáadása">
+                                    <i class="fa-solid fa-plus text-[10px]"></i> <span>+óra</span>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        </div>
+    `;
+}
+
 function onAssetSearch(val) {
     assetSearchQuery = (val || '').toLowerCase().trim();
     renderFilteredAssets();
+    renderAssetMaintenanceBanner();
 }
 
 function setAssetStatusFilter(status) {
