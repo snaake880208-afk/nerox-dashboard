@@ -986,17 +986,35 @@ function renderFilteredFinances() {
         return;
     }
 
-    tbody.innerHTML = filtered.map(f => `
-        <tr>
+    tbody.innerHTML = filtered.map(f => {
+        const escapedDesc = (f.description || f.category || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        return `
+        <tr class="hover:bg-slate-800/40 transition group">
             <td class="p-3 text-slate-400">${f.transaction_date || '-'}</td>
             <td class="p-3 font-medium">${f.category}</td>
             <td class="p-3 text-slate-300">${f.description || '-'}</td>
             <td class="p-3 text-slate-400">${f.payment_method || '-'}</td>
             <td class="p-3 text-right font-bold ${f.type === 'income' ? 'text-emerald-400' : 'text-rose-400'}">
-                ${f.type === 'income' ? '+' : '-'}${Number(f.amount).toLocaleString('hu-HU')} Ft
+                <div class="flex items-center justify-end gap-2">
+                    <span>${f.type === 'income' ? '+' : '-'}${Number(f.amount).toLocaleString('hu-HU')} Ft</span>
+                    <button onclick="deleteFinanceItem('${f.id}', '${escapedDesc}', ${f.amount})" class="text-slate-600 hover:text-rose-400 opacity-60 group-hover:opacity-100 p-1 transition cursor-pointer text-xs" title="Tétel törlése">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
             </td>
         </tr>
-    `).join('');
+        `;
+    }).join('');
+}
+
+async function deleteFinanceItem(id, desc, amount) {
+    if (!confirm(`Biztosan törölni szeretnéd ezt a pénzügyi tételt?\n"${desc || 'Tétel'}" (${Number(amount || 0).toLocaleString('hu-HU')} Ft)`)) return;
+    const { error } = await sb.from('nerox_finances').delete().eq('id', id);
+    if (error) {
+        alert('Hiba a pénzügyi tétel törlésekor: ' + error.message);
+    } else {
+        loadAllData();
+    }
 }
 
 function renderFinances(finances) {
