@@ -2420,7 +2420,163 @@ async function initTeamPresenceAndChat() {
             }
         });
 }
+// === MESTER – MUNKATERV & KIVITELEZÉSI TERV GENERÁTOR ===
+async function runMesterPlanner() {
+    const inputEl = document.getElementById('mester-input');
+    const statusEl = document.getElementById('mester-status');
+    const resultCard = document.getElementById('mester-result-card');
+    const resultContent = document.getElementById('mester-result-content');
+    const btn = document.getElementById('mester-generate-btn');
 
+    const query = (inputEl?.value || '').trim();
+    if (!query) {
+        if (statusEl) statusEl.textContent = 'Írd le előbb a feladatot!';
+        return;
+    }
+
+    if (btn) btn.disabled = true;
+    if (statusEl) statusEl.textContent = 'Munkaterv összeállítása folyamatban...';
+
+    const q = query.toLowerCase();
+    let category = 'Általános felülettisztítás';
+    let tools = [
+        'Güde Fuel 250 benzines magasnyomású mosó',
+        'Magasnyomású tömlődob és gyorscsatlakozók',
+        'Víztáplálás / hosszabbító tömlő',
+        'Alap szerszámkészlet (kulcsok, szűrő, tartalék tömítések)'
+    ];
+    let chemicals = [
+        'Környezetbarát, biológiailag lebomló általános tisztítószer (igény szerint)'
+    ];
+    let ppe = [
+        'Vízálló munkaruha és csúszásmentes bakancs',
+        'Védőszemüveg és védőkesztyű'
+    ];
+    let steps = [
+        '1. Helyszínbejárás, víz- és áramcsatlakozás ellenőrzése, érzékeny felületek letakarása.',
+        '2. Durva szennyeződések eltávolítása (seprés / előöblítés).',
+        '3. Próbamosás egy kevésbé látható részen a megfelelő nyomás beállításához.',
+        '4. Rendszeres, sávonkénti tisztítás.',
+        '5. Átöblítés, eszközök elpakolása, közös minőségellenőrzés az ügyféllel.'
+    ];
+    let timeEst = '2–4 óra (mérettől és szennyezettségtől függően)';
+
+    if (q.includes('napelem') || q.includes('szolár') || q.includes('solar')) {
+        category = 'Napelem tisztítás';
+        tools = [
+            '10 m-es teleszkópos nyél + puha napelem-tisztító kefe',
+            '2×25L ioncserélt (DI) vízszűrő rendszer',
+            'Membrános szivattyú + vízcső',
+            'TDS-mérő a vízminőség ellenőrzéséhez',
+            'Yuneec H520E drón (opcionális előzetes / utólagos hőkamerás vizsgálathoz)'
+        ];
+        chemicals = [
+            'Vegyszermentes, 100%-ban ioncserélt (DI) víz (erős szennyeződésnél kizárólag napelem-barát, biológiailag lebomló adalék)'
+        ];
+        ppe = [
+            'Leesés elleni védelem / testheveder (ha tetőre kell lépni)',
+            'Csúszásmentes cipő, munkavédelmi kesztyű',
+            'Napszemüveg / UV-védelem (tükröződés ellen)'
+        ];
+        steps = [
+            '1. Helyszínbejárás és biztonsági ellenőrzés (áramtalanítás/inverter állapota, kábelek és üveglapok sértetlensége).',
+            '2. Munkavégzés idejének ellenőrzése: lehetőleg reggel vagy borús időben, ne tűző napon (hősokk elkerülése).',
+            '3. TDS-mérés: az ioncserélt víz tisztaságának ellenőrzése (cél: < 10–20 ppm).',
+            '4. Felülről lefelé haladó, egyenletes kefés tisztítás fentről indulva.',
+            '5. Foltmentes öblítés tiszta DI vízzel (lehúzás nem szükséges).',
+            '6. Utóellenőrzés (vizuális / opcionálisan drónos fotó az ügyfélnek).'
+        ];
+        timeEst = 'kb. 1,5–2,5 óra (100 nm esetén, 1–2 fővel)';
+    } else if (q.includes('tető') || q.includes('cserép') || q.includes('pala')) {
+        category = 'Tető- és cseréptisztítás';
+        tools = [
+            'Güde Fuel 250 benzines magasnyomású mosó',
+            '14"-os kerék nélküli tetőmosó feltét + teleszkópos szár',
+            'Vízcső és tartalék fúvókák',
+            'Létra / állványzat a biztonságos feljutáshoz'
+        ];
+        chemicals = [
+            'Biológiailag lebomló moha- és algaeltávolító szer',
+            'Igény esetén utólagos mohagátló / impregnáló kezelés'
+        ];
+        ppe = [
+            'Teljes testheveder, kikötőkötél és energiaelnyelő',
+            'Csúszásmentes tetőjáró bakancs',
+            'Védőszemüveg, kesztyű, vízálló esőruha'
+        ];
+        steps = [
+            '1. Helyszín biztosítása, ereszcsatornák lezárása / szűrése, környező növények elővizezése.',
+            '2. Kikötési pont ellenőrzése és leesésgátló felszerelés felvétele.',
+            '3. Tetőmosás szigorúan fentről lefelé, a cserép átfedésének irányában (víz ne menjen a cserép alá!).',
+            '4. Ereszcsatorna kitisztítása a lemosott mohától és törmeléktől.',
+            '5. Szükség esetén algaölő / mohagátló kijuttatása, majd udvar/környezet leöblítése.'
+        ];
+        timeEst = 'kb. 4–7 óra (100 nm esetén, szennyezettségtől függően)';
+    } else if (q.includes('térkő') || q.includes('viacolor') || q.includes('beton') || q.includes('járda')) {
+        category = 'Térkő- és térburkolat tisztítás';
+        tools = [
+            'Güde Fuel 250 benzines magasnyomású mosó',
+            'Térkőmosó (felülettisztító fej)',
+            'Szennymaró / szűk fúvóka a fugákhoz és szegélyekhez',
+            'Kemény sörtéjű seprű és lapát (besöpréshez)'
+        ];
+        chemicals = [
+            'Környezetbarát zsíroldó / olajfolt-eltávolító (csak ha van folt)',
+            'Biológiailag lebomló mohaeltávolító (erős zöldülés esetén)',
+            'Kvarckomok / térkő-fugázó homok az újrahomokoláshoz'
+        ];
+        ppe = [
+            'Hallásvédő, védőszemüveg',
+            'Vízálló bakancs / gumicsizma és kesztyű'
+        ];
+        steps = [
+            '1. Terület szabaddá tétele (bútorok, virágcserepek elpakolása), felseprés.',
+            '2. Olaj- vagy erős foltok előkezelése.',
+            '3. Tisztítás a térkőmosóval egyenletes, átfedő sávokban.',
+            '4. Szegélyek és makacs fugák áthúzása fúvókával.',
+            '5. Felület teljes leöblítése a sártól és felázott szennyeződéstől.',
+            '6. Száradás után fugahomok visszasöprése a hézagokba (ha kérték).'
+        ];
+        timeEst = 'kb. 2,5–4 óra (100 nm esetén)';
+    }
+
+    const planText = [
+        `📋 MUNKATERV – ${category.toUpperCase()}`,
+        `Feladat: ${query}`,
+        `Becsült időigény: ${timeEst}`,
+        '',
+        '🛠️ SZÜKSÉGES SZERSZÁMOK & GÉPEK:',
+        ...tools.map(t => `  • ${t}`),
+        '',
+        '🧪 TISZTÍTÓSZEREK & ANYAGOK:',
+        ...chemicals.map(c => `  • ${c}`),
+        '',
+        '🦺 VÉDŐFELSZERELÉS (MUNKAVÉDELEM):',
+        ...ppe.map(p => `  • ${p}`),
+        '',
+        '📝 KIVITELEZÉSI LÉPÉSEK:',
+        ...steps.map(s => `  ${s}`),
+        '',
+        '✅ Elmentve a Nerox csapatüzenőfalra is, hogy mindenki lássa az előkészületeket.'
+    ].join('\n');
+
+    if (resultContent) resultContent.textContent = planText;
+    if (resultCard) resultCard.classList.remove('hidden');
+
+    // Naplózás a nerox_messages táblába (ha van kapcsolat)
+    try {
+        await sb.from('nerox_messages').insert([{
+            sender_email: currentUserEmail || 'mester@nerox.hu',
+            sender_name: 'Mester (Terv)',
+            message: `Új munkaterv készült: ${category} – ${query}`
+        }]);
+    } catch (e) {
+        console.warn('Mester naplózási hiba:', e);
+    }
+
+    if (statusEl) statusEl.textContent = 'Munkaterv elkészült!';
+    if (btn) btn.disabled = false;
+}
 // Indítás bejelentkezés után
 sb.auth.onAuthStateChange((event, session) => {
     if (session) {
