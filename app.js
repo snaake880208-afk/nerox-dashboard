@@ -1057,6 +1057,77 @@ function clearFinanceMonthFilter() {
     renderFilteredFinances();
 }
 
+function ensureFinanceExportButton() {
+    if (document.getElementById('btn-export-finances-csv')) return;
+    const filterContainer = document.getElementById('finance-month-filter')?.parentElement;
+    if (!filterContainer) return;
+    const btn = document.createElement('button');
+    btn.id = 'btn-export-finances-csv';
+    btn.type = 'button';
+    btn.onclick = exportFinancesCsv;
+    btn.className = 'px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white rounded-lg text-xs font-medium whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition';
+    btn.title = 'Aktuálisan szűrt pénzügyi tételek exportálása CSV fájlba (Excel-kompatibilis)';
+    btn.innerHTML = '<i class="fa-solid fa-file-csv text-teal-400"></i><span>CSV Export</span>';
+    filterContainer.parentElement?.insertBefore(btn, filterContainer.nextSibling);
+}
+
+function exportFinancesCsv() {
+    ensureFinanceExportButton();
+    let data = cachedFinances || [];
+    if (financeFilterType && financeFilterType !== 'all') {
+        data = data.filter(f => f.type === financeFilterType);
+    }
+    if (financeSelectedMonth) {
+        data = data.filter(f => {
+            if (!f.transaction_date) return false;
+            return f.transaction_date.startsWith(financeSelectedMonth);
+        });
+    }
+    if (financeSearchQuery) {
+        const q = financeSearchQuery.toLowerCase();
+        data = data.filter(f =>
+            (f.category && f.category.toLowerCase().includes(q)) ||
+            (f.description && f.description.toLowerCase().includes(q)) ||
+            (f.payment_method && f.payment_method.toLowerCase().includes(q))
+        );
+    }
+
+    if (!data.length) {
+        alert('Nincs exportálható pénzügyi tétel a megadott szűrési feltételekkel.');
+        return;
+    }
+
+    const header = ['Dátum', 'Típus', 'Kategória', 'Leírás', 'Fizetési mód', 'Összeg (Ft)'];
+    const rows = data.map(f => {
+        const typeStr = f.type === 'income' ? 'Bevétel' : 'Kiadás';
+        const dateStr = f.transaction_date ? f.transaction_date.slice(0, 10) : '';
+        const amtVal = f.type === 'income' ? (Number(f.amount) || 0) : -(Number(f.amount) || 0);
+        return [
+            `"${dateStr}"`,
+            `"${typeStr}"`,
+            `"${(f.category || '').replace(/"/g, '""')}"`,
+            `"${(f.description || '').replace(/"/g, '""')}"`,
+            `"${(f.payment_method || 'Készpénz / Átutalás').replace(/"/g, '""')}"`,
+            amtVal
+        ];
+    });
+
+    const csvContent = '\uFEFF' + [header.join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    const filenameSuffix = financeSelectedMonth ? `_${financeSelectedMonth}` : `_${new Date().toISOString().slice(0, 10)}`;
+    link.setAttribute('download', `nerox_penzugy${filenameSuffix}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
+
+// Gomb elhelyezése az oldal betöltésekor
+setTimeout(ensureFinanceExportButton, 300);
+
 function updateFinanceMonthSummary(items) {
     let inc = 0, exp = 0;
     let maxExpense = null;
