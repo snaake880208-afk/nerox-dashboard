@@ -2024,8 +2024,7 @@ function ensureOnlineAvatarsBar() {
     renderOnlineAvatars();
 }
 
-function renderOnlineAvatars() {
-    // === UTOLJÁRA ELÉRHETŐ (PRESENCE) SEGÉDFÜGGVÉNYEK ===
+// === UTOLJÁRA ELÉRHETŐ (PRESENCE) SEGÉDFÜGGVÉNYEK ===
 const lastSeenMap = {}; // { member_key: ISO string }
 
 function formatLastSeen(isoDate) {
@@ -2039,8 +2038,6 @@ function formatLastSeen(isoDate) {
     const diffDay = Math.floor(diffHour / 24);
     return `${diffDay} napja`;
 }
-
-
 
 async function fetchLastSeenData() {
     try {
@@ -2080,7 +2077,6 @@ async function updateMyLastSeen() {
         console.warn('Presence mentési hiba:', e);
     }
 }
-
 function renderOnlineAvatars() {
     const bar = document.getElementById('nerox-online-bar');
     if (!bar) return;
