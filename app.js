@@ -362,7 +362,7 @@ function renderCompliance(tasks, logs) {
 doneContainer.innerHTML = doneTasks.length
         ? doneTasks.map(createComplianceCardHtml).join('')
         : '<p class="text-slate-500 text-xs py-2">Nincs lezárt tétel.</p>';
-}
+
 
 
 async function toggleComplianceResolved(id, currentStatus) {
