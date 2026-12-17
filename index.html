@@ -368,7 +368,39 @@
                         </div>
                     </div>
                 </div>
+<!-- MESTER (Munkaterv és Kivitelezési terv) -->
+<div id="section-mester" class="tab-section hidden space-y-6">
+    <div class="glass-card p-6 space-y-4">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-teal-600/20 border border-teal-500/30 flex items-center justify-center text-teal-400 text-lg">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+            </div>
+            <div>
+                <h2 class="text-base font-bold text-white uppercase tracking-wider">Mester – Munkaterv & Kivitelezés</h2>
+                <p class="text-xs text-slate-400">Írd le a feladatot, és a Mester összeállítja az eszközlistát, tisztítószereket és a pontos munkamenetet.</p>
+            </div>
+        </div>
 
+        <textarea id="mester-input" rows="3"
+            placeholder="Pl.: 100 nm napelem tisztítás családi ház tetején, enyhén poros, 30 fokos dőlésszög..."
+            class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-teal-500 text-sm"></textarea>
+
+        <div class="flex items-center justify-between gap-3">
+            <span id="mester-status" class="text-xs text-slate-400"></span>
+            <button type="button" id="mester-generate-btn" onclick="runMesterPlanner()"
+                class="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-semibold text-sm flex items-center gap-2 transition cursor-pointer">
+                <i class="fa-solid fa-hammer"></i> Terv készítése
+            </button>
+        </div>
+    </div>
+
+    <div id="mester-result-card" class="glass-card p-6 hidden">
+        <h3 class="text-sm font-bold text-white uppercase tracking-wider mb-3 flex items-center gap-2">
+            <i class="fa-solid fa-clipboard-list text-teal-400"></i> Elkészült Munkaterv
+        </h3>
+        <div id="mester-result-content" class="text-sm text-slate-200 whitespace-pre-wrap leading-relaxed"></div>
+    </div>
+</div>
             </main>
         </div>
     </div>
