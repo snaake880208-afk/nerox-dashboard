@@ -2075,14 +2075,14 @@ async function fetchLastSeenData() {
 
 async function updateMyLastSeen() {
     try {
-        const { data: { user } } = await supabaseClient.auth.getUser();
+        const { data: { user } } = await sb.auth.getUser();
         if (!user) return;
         const myKey = typeof resolveTeamMemberKey === 'function'
             ? resolveTeamMemberKey(user.email)
             : null;
         if (!myKey) return;
         const member = NEROX_TEAM.find(m => m.key === myKey);
-        await supabaseClient
+        await sb
             .from('nerox_presence')
             .upsert({
                 member_key: myKey,
