@@ -160,6 +160,9 @@ document.getElementById('fuel-form')?.addEventListener('submit', async (e) => {
 
 let cachedTasks = [];
 
+let taskFilterStatus = 'all';
+let taskFilterAssignee = 'all';
+
 function ensureTasksSection() {
     if (document.getElementById('section-tasks')) return;
     const main = document.querySelector('main');
@@ -168,12 +171,198 @@ function ensureTasksSection() {
     section.id = 'section-tasks';
     section.className = 'tab-section hidden space-y-4';
     section.innerHTML = `
-        <div class="flex justify-between items-center">
-            <h2 class="text-lg font-bold">Csapatfeladatok</h2>
+        <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
+            <div>
+                <h2 class="text-lg font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-list-check text-teal-400"></i> Csapatfeladatok & Megbízások
+                </h2>
+                <p class="text-xs text-slate-400">Feladatok kiosztása, nyomon követése és státusza a csapat tagjai között</p>
+            </div>
+            <button onclick="toggleTaskForm()" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white rounded-lg text-xs md:text-sm font-medium transition flex items-center gap-1.5 self-start sm:self-auto">
+                <i class="fa-solid fa-plus"></i> <span>Új feladat</span>
+            </button>
         </div>
+
+        <!-- ÚJ FELADAT ŰRLAP -->
+        <div id="task-create-card" class="hidden glass-card p-4 border border-teal-500/40 space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-clipboard-plus text-teal-400"></i> Új feladat kiosztása
+                </h3>
+                <button onclick="toggleTaskForm()" class="text-slate-400 hover:text-white text-xs"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="task-create-form" onsubmit="saveNewTask(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-2">
+                    <label class="block text-xs text-slate-400 mb-1">Feladat címe *</label>
+                    <input type="text" id="t-title" required placeholder="pl. Mosóberendezés szűrőcsere és olajszint ellenőrzés" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">Felelős *</label>
+                    <select id="t-assignee" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                        <option value="Roland">Roland</option>
+                        <option value="Norbi">Norbi</option>
+                        <option value="Yarvis">Yarvis (AI)</option>
+                        <option value="Redqueen">Redqueen (AI)</option>
+                        <option value="Aegis">Aegis (Compliance)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">Határidő</label>
+                    <input type="date" id="t-due" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-xs text-slate-400 mb-1">Részletek / Leírás</label>
+                    <input type="text" id="t-desc" placeholder="Opcionális leírás vagy helyszín..." class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                </div>
+                <div class="sm:col-span-3 flex justify-end gap-2 pt-1">
+                    <button type="button" onclick="toggleTaskForm()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs">Mégse</button>
+                    <button type="submit" class="px-4 py-1.5 bg-teal-600 hover:bg-teal-500 text-white font-semibold rounded-lg text-xs transition">Feladat rögzítése</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- SZŰRŐSÁV -->
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-1.5 overflow-x-auto text-xs pb-1 sm:pb-0">
+                <span class="text-slate-400 mr-1 text-xs">Státusz:</span>
+                <button onclick="setTaskStatusFilter('all')" id="btn-task-filter-all" class="task-status-btn px-2.5 py-1 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap">Mind</button>
+                <button onclick="setTaskStatusFilter('pending')" id="btn-task-filter-pending" class="task-status-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap">Függőben</button>
+                <button onclick="setTaskStatusFilter('done')" id="btn-task-filter-done" class="task-status-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap">Kész</button>
+            </div>
+            <div class="flex items-center gap-1.5 overflow-x-auto text-xs pb-1 sm:pb-0">
+                <span class="text-slate-400 mr-1 text-xs">Felelős:</span>
+                <button onclick="setTaskAssigneeFilter('all')" class="task-assignee-btn px-2.5 py-1 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap" data-assignee="all">Mind</button>
+                <button onclick="setTaskAssigneeFilter('Roland')" class="task-assignee-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-assignee="Roland">Roland</button>
+                <button onclick="setTaskAssigneeFilter('Norbi')" class="task-assignee-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-assignee="Norbi">Norbi</button>
+                <button onclick="setTaskAssigneeFilter('AI')" class="task-assignee-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap" data-assignee="AI">AI / Aegis</button>
+            </div>
+        </div>
+
         <div id="full-tasks-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
     `;
     main.appendChild(section);
+}
+
+function toggleTaskForm() {
+    const formCard = document.getElementById('task-create-card');
+    if (formCard) {
+        formCard.classList.toggle('hidden');
+        if (!formCard.classList.contains('hidden')) {
+            document.getElementById('t-title')?.focus();
+        }
+    }
+}
+
+async function saveNewTask(e) {
+    e.preventDefault();
+    const title = document.getElementById('t-title')?.value.trim();
+    const assigned_to = document.getElementById('t-assignee')?.value;
+    const due_date = document.getElementById('t-due')?.value || null;
+    const description = document.getElementById('t-desc')?.value.trim() || null;
+
+    if (!title) return;
+
+    const { error } = await sb.from('nerox_tasks').insert([{
+        title,
+        assigned_to,
+        due_date,
+        description,
+        status: 'pending'
+    }]);
+
+    if (error) {
+        alert('Hiba a feladat felvételekor: ' + error.message);
+        return;
+    }
+
+    document.getElementById('task-create-form')?.reset();
+    document.getElementById('task-create-card')?.classList.add('hidden');
+    loadAllData();
+}
+
+async function deleteTask(id, title) {
+    if (!confirm(`Biztosan törölni szeretnéd ezt a feladatot?
+"${title || 'Kijelölt feladat'}"`)) return;
+    const { error } = await sb.from('nerox_tasks').delete().eq('id', id);
+    if (error) {
+        alert('Hiba a feladat törlésekor: ' + error.message);
+    } else {
+        loadAllData();
+    }
+}
+
+function setTaskStatusFilter(status) {
+    taskFilterStatus = status;
+    document.querySelectorAll('.task-status-btn').forEach(btn => {
+        const isMatch = btn.id === `btn-task-filter-${status}`;
+        btn.className = isMatch
+            ? 'task-status-btn px-2.5 py-1 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap'
+            : 'task-status-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap';
+    });
+    renderFilteredTasks();
+}
+
+function setTaskAssigneeFilter(assignee) {
+    taskFilterAssignee = assignee;
+    document.querySelectorAll('.task-assignee-btn').forEach(btn => {
+        const isMatch = btn.getAttribute('data-assignee') === assignee;
+        btn.className = isMatch
+            ? 'task-assignee-btn px-2.5 py-1 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap'
+            : 'task-assignee-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap';
+    });
+    renderFilteredTasks();
+}
+
+function renderFilteredTasks() {
+    let filtered = cachedTasks || [];
+    if (taskFilterStatus === 'pending') {
+        filtered = filtered.filter(t => t.status !== 'done' && !t.is_completed);
+    } else if (taskFilterStatus === 'done') {
+        filtered = filtered.filter(t => t.status === 'done' || Boolean(t.is_completed));
+    }
+
+    if (taskFilterAssignee === 'Roland') {
+        filtered = filtered.filter(t => /roland/i.test(t.assigned_to || ''));
+    } else if (taskFilterAssignee === 'Norbi') {
+        filtered = filtered.filter(t => /norbi/i.test(t.assigned_to || ''));
+    } else if (taskFilterAssignee === 'AI') {
+        filtered = filtered.filter(t => /yarvis|redqueen|aegis/i.test(t.assigned_to || '') || t.title?.startsWith('[AEGIS]'));
+    }
+
+    const container = document.getElementById('full-tasks-list');
+    if (!container) return;
+
+    if (!filtered || filtered.length === 0) {
+        container.innerHTML = '<p class="text-slate-500 text-sm col-span-full py-6 text-center"><i class="fa-regular fa-folder-open block text-2xl mb-2 opacity-50"></i>Nincsenek a szűrésnek megfelelő feladatok.</p>';
+        return;
+    }
+
+    container.innerHTML = filtered.map(t => {
+        const isDone = t.status === 'done' || Boolean(t.is_completed);
+        const dueText = t.due_date ? new Date(t.due_date).toLocaleDateString('hu-HU') : 'Nincs határidő';
+        const descHtml = t.description
+            ? `<div class="text-xs text-slate-400 mt-1.5 whitespace-pre-wrap break-words">${t.description}</div>`
+            : '';
+        const escapedTitle = (t.title || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        return `
+            <div class="glass-card p-4 flex items-start gap-3 transition hover:border-slate-700 relative group ${isDone ? 'opacity-70 bg-slate-900/40' : ''}">
+                <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleTaskCompleted('${t.id}', ${isDone})" class="mt-1 w-4 h-4 rounded accent-teal-500 bg-slate-800 border-slate-700 cursor-pointer flex-shrink-0" title="Feladat készre állítása">
+                <div class="flex-1 min-w-0 pr-6">
+                    <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                        ${getTaskAssigneeBadge(t.assigned_to || (t.title?.startsWith('[AEGIS]') ? 'Aegis' : null))}
+                        <span class="text-xs text-slate-400 flex items-center gap-1"><i class="fa-regular fa-calendar text-[11px]"></i>${dueText}</span>
+                    </div>
+                    <div class="text-sm font-medium ${isDone ? 'line-through text-slate-500' : 'text-white'} break-words">
+                        ${t.title}
+                    </div>
+                    ${descHtml}
+                </div>
+                <button onclick="deleteTask('${t.id}', '${escapedTitle}')" class="absolute top-3 right-3 text-slate-600 hover:text-rose-400 opacity-60 group-hover:opacity-100 transition p-1 text-xs cursor-pointer" title="Feladat törlése">
+                    <i class="fa-solid fa-trash-can"></i>
+                </button>
+            </div>
+        `;
+    }).join('');
 }
 
 function getTaskAssigneeBadge(assignedTo) {
