@@ -69,8 +69,150 @@ async function loadAllData() {
     renderDriveLogs(driveRes.data || []);
     renderCompliance(allTasks, logsRes.data || []);
     renderTasks(allTasks);
+    renderMaintenanceAlerts(assetsRes.data || []);
     loadWeatherWidget();
     loadFuelLogs();
+}
+
+function ensureMaintenanceAlertsCard() {
+    if (document.getElementById('overview-maintenance-card')) return;
+    const overviewSection = document.getElementById('section-overview');
+    if (!overviewSection) return;
+    const gridTwoCol = overviewSection.querySelector('.grid.grid-cols-1.lg\\:grid-cols-2');
+    const card = document.createElement('div');
+    card.id = 'overview-maintenance-card';
+    card.className = 'glass-card p-4 border border-amber-500/30';
+    card.innerHTML = `
+        <div class="flex justify-between items-center mb-3">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-wrench text-amber-400"></i>
+                <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300">Esedékes Gép- és Eszközkarbantartás</h2>
+            </div>
+            <div class="flex items-center gap-2">
+                <span id="maintenance-alerts-count" class="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">0 gép</span>
+                <button onclick="switchTab('assets')" class="text-xs text-amber-400 hover:underline">Eszközpark</button>
+            </div>
+        </div>
+        <div id="overview-maintenance-list" class="space-y-2 text-sm"></div>
+    `;
+    if (gridTwoCol) {
+        overviewSection.insertBefore(card, gridTwoCol);
+    } else {
+        overviewSection.appendChild(card);
+    }
+}
+
+function renderMaintenanceAlerts(assets) {
+    ensureMaintenanceAlertsCard();
+    const listEl = document.getElementById('overview-maintenance-list');
+    const countEl = document.getElementById('maintenance-alerts-count');
+    if (!listEl) return;
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const in30Days = new Date(today);
+    in30Days.setDate(in30Days.getDate() + 30);
+    in30Days.setHours(23, 59, 59, 999);
+
+    const alertAssets = (assets || []).filter(a => {
+        if (a.status === 'Karbantartásra vár' || a.status === 'Szervizben') return true;
+        if (a.next_service_hours && a.operating_hours && a.operating_hours >= a.next_service_hours) return true;
+        if (a.next_service_date) {
+            const d = new Date(a.next_service_date);
+            return d <= in30Days;
+        }
+        return false;
+    }).sort((a, b) => {
+        const da = a.next_service_date ? new Date(a.next_service_date) : new Date(9999, 0, 1);
+        const db = b.next_service_date ? new Date(b.next_service_date) : new Date(9999, 0, 1);
+        return da - db;
+    });
+
+    if (countEl) countEl.textContent = `${alertAssets.length} gép`;
+
+    if (!alertAssets.length) {
+        listEl.innerHTML = '<p class="text-slate-500 text-xs py-1">Minden eszköz és jármű üzemkész, nincs esedékes szerviz a következő 30 napban.</p>';
+        return;
+    }
+
+    listEl.innerHTML = alertAssets.map(a => {
+        let badgeHtml = '';
+        if (a.status === 'Karbantartásra vár' || a.status === 'Szervizben') {
+            badgeHtml = `<span class="text-[11px] px-2 py-0.5 rounded bg-rose-950/60 text-rose-300 border border-rose-500/40 font-semibold">${a.status}</span>`;
+        } else if (a.next_service_date) {
+            const d = new Date(a.next_service_date);
+            const diffDays = Math.ceil((d - today) / (1000 * 60 * 60 * 24));
+            if (diffDays < 0) {
+                badgeHtml = `<span class="text-[11px] px-2 py-0.5 rounded bg-rose-950/60 text-rose-300 border border-rose-500/40 font-semibold">${Math.abs(diffDays)} napja lejárt!</span>`;
+            } else if (diffDays === 0) {
+                badgeHtml = `<span class="text-[11px] px-2 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-500/40 font-semibold">Ma esedékes!</span>`;
+            } else {
+                badgeHtml = `<span class="text-[11px] px-2 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-500/40 font-semibold">${diffDays} nap múlva</span>`;
+            }
+        } else if (a.next_service_hours && a.operating_hours >= a.next_service_hours) {
+            badgeHtml = `<span class="text-[11px] px-2 py-0.5 rounded bg-rose-950/60 text-rose-300 border border-rose-500/40 font-semibold">Üzemóra elérve (${a.operating_hours}/${a.next_service_hours}h)</span>`;
+        }
+
+        const dateStr = a.next_service_date ? new Date(a.next_service_date).toLocaleDateString('hu-HU') : 'Nincs dátum';
+        const hoursStr = a.next_service_hours ? `${a.operating_hours || 0} / ${a.next_service_hours} óra` : '';
+        const escapedCode = (a.asset_code || '').replace(/'/g, "\\'");
+        const escapedName = (a.name || '').replace(/'/g, "\\'");
+
+        return `
+            <div class="p-2.5 bg-slate-900/80 border border-slate-800 rounded-lg flex items-center justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-bold text-white text-xs md:text-sm font-mono">${a.asset_code}</span>
+                        <span class="text-xs text-slate-300 truncate">${a.name}</span>
+                        ${badgeHtml}
+                    </div>
+                    <div class="text-[11px] text-slate-400 flex items-center gap-2 mt-1">
+                        <span><i class="fa-regular fa-calendar mr-1"></i>${dateStr}</span>
+                        ${hoursStr ? `<span>• <i class="fa-solid fa-clock mr-1"></i>${hoursStr}</span>` : ''}
+                        ${a.category ? `<span class="text-slate-500">• ${a.category}</span>` : ''}
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 flex-shrink-0">
+                    <button onclick="quickCompleteMaintenance('${a.id}', '${escapedCode}', '${escapedName}')" class="px-2.5 py-1.5 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border border-emerald-500/40 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap" title="Szerviz elvégzése, üzemóra nullázása és naplózása">
+                        <i class="fa-solid fa-check"></i>
+                        <span class="hidden sm:inline">Szerviz kész</span>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function quickCompleteMaintenance(assetId, assetCode, assetName) {
+    if (!confirm(`Rögzíted a(z) ${assetCode} (${assetName}) karbantartásának elvégzését?\n\nEz visszaállítja az állapotot 'Üzemképes'-re, nullázza az üzemórát, 90 nappal előre ütemezi a következő szervizt és bejegyzést készít az AI naplóba.`)) {
+        return;
+    }
+
+    const nextDate = new Date();
+    nextDate.setDate(nextDate.getDate() + 90);
+    const nextDateStr = nextDate.toISOString().split('T')[0];
+
+    const { error: assetErr } = await sb.from('nerox_assets').update({
+        status: 'Üzemképes',
+        operating_hours: 0,
+        next_service_date: nextDateStr,
+        updated_at: new Date().toISOString()
+    }).eq('id', assetId);
+
+    if (assetErr) {
+        alert('Hiba a karbantartás mentésekor: ' + assetErr.message);
+        return;
+    }
+
+    await sb.from('nerox_ai_logs').insert([{
+        agent_name: 'Redqueen',
+        log_type: 'info',
+        message: `${assetCode} (${assetName}) karbantartása elvégezve. Üzemóra nullázva, következő esedékesség: ${nextDateStr}. Eszköz újra üzemkész állapotban.`,
+        is_resolved: true
+    }]).catch(err => console.error('Naplózási hiba:', err));
+
+    alert(`✅ ${assetCode} karbantartása sikeresen elmentve!\nKövetkező tervezett szerviz: ${nextDateStr}`);
+    loadAllData();
 }
 
 async function loadFuelLogs() {
