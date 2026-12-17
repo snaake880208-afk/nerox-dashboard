@@ -635,7 +635,7 @@ async function toggleTaskCompleted(id, currentStatus) {
 
 async function loadWeatherWidget() {
     try {
-        const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=47.11&longitude=18.58&current=temperature_2m,wind_speed_10m,precipitation');
+        const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=47.11&longitude=18.58&current=temperature_2m,wind_speed_10m,precipitation,relative_humidity_2m');
         if (!res.ok) return;
         const data = await res.json();
         const current = data.current;
