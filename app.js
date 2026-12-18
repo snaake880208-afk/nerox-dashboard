@@ -220,14 +220,20 @@ async function logout() {
 
 // Adatok betöltése
 async function loadAllData() {
-    const [projectsRes, financesRes, assetsRes, logsRes, driveRes, tasksRes] = await Promise.all([
+    const [projectsRes, financesRes, assetsRes, logsRes, driveRes, tasksRes, consumablesRes] = await Promise.all([
         sb.from('nerox_projects').select('*').order('created_at', { ascending: false }),
         sb.from('nerox_finances').select('*').order('transaction_date', { ascending: false }),
         sb.from('nerox_assets').select('*').order('asset_code', { ascending: true }),
         sb.from('nerox_ai_logs').select('*').neq('log_type', 'drive_audit').order('created_at', { ascending: false }).limit(20),
         sb.from('nerox_ai_logs').select('*').eq('log_type', 'drive_audit').order('created_at', { ascending: false }).limit(6),
-        sb.from('nerox_tasks').select('*').order('created_at', { ascending: false })
+        sb.from('nerox_tasks').select('*').order('created_at', { ascending: false }),
+        sb.from('nerox_consumables').select('*').order('name', { ascending: true })
     ]);
+
+    if (consumablesRes?.error) {
+        console.error('Hiba a nerox_consumables lekérdezésekor:', consumablesRes.error);
+    }
+    renderConsumables(consumablesRes?.data || []);
 
     const allTasks = tasksRes?.data || [];
     renderProjects(projectsRes.data || []);
