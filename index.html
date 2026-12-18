@@ -325,6 +325,28 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- ADÓTERVEZÉS & HATÁRIDŐK (FISCUS) KÁRTYA -->
+                    <div class="glass-card p-5 space-y-4">
+                        <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3 border-b border-slate-800 pb-3">
+                            <div class="flex items-center gap-2">
+                                <i class="fa-solid fa-scale-balanced text-teal-400 text-lg"></i>
+                                <h3 class="font-bold text-base text-white">Adótervezés & Határidők (Fiscus)</h3>
+                            </div>
+                            <button type="button" onclick="openModal('tax-deadline-modal')" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer self-start sm:self-auto">
+                                <i class="fa-solid fa-plus"></i> Új határidő
+                            </button>
+                        </div>
+
+                        <!-- FIGYELMEZTETŐ SÁV -->
+                        <div class="flex items-center gap-2.5 p-3 rounded-lg bg-amber-950/40 border border-amber-600/40 text-amber-200 text-xs">
+                            <i class="fa-solid fa-circle-info text-amber-400 shrink-0"></i>
+                            <span>ÁFA-mentesség / Adózási előkészítés – a végső döntéshez könyvelői egyeztetés szükséges</span>
+                        </div>
+
+                        <!-- HATÁRIDŐK LISTÁJA -->
+                        <div id="taxDeadlinesContainer" class="space-y-2"></div>
+                    </div>
                 </div>
 
                 <!-- ESZKÖZÖK TAB -->
