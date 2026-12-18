@@ -642,12 +642,15 @@ document.getElementById('fuel-form')?.addEventListener('submit', async (e) => {
         return;
     }
 
+    const todayStr = new Date().toISOString().split('T')[0];
     const desc = `Tankolás: ${vehicle} (${liters}L)${notes ? ' - ' + notes : ''}`;
     const { error: finError } = await sb.from('nerox_finances').insert([{
         type: 'expense',
         category: 'Üzemanyag',
         amount: cost,
-        description: desc
+        description: desc,
+        transaction_date: todayStr,
+        payment_method: 'Bankkártya'
     }]);
 
     if (finError) {
