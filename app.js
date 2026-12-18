@@ -365,7 +365,72 @@ function renderFlightLogs(logs) {
     if (typeof renderMaintenanceAlerts === 'function') { renderMaintenanceAlerts(assetsRes.data || []); }
     if (typeof loadWeatherWidget === 'function') { loadWeatherWidget(); }
     if (typeof loadFuelLogs === 'function') { loadFuelLogs(); }
+    if (typeof updateAfaProgress === 'function') updateAfaProgress(financesRes.data);
 }
+
+// === GÖRDÜLŐ ÉVES BEVÉTEL / ÁFA-KERET FIGYELŐ (FISCUS) ===
+async function updateAfaProgress(financesData) {
+    try {
+        let items = financesData;
+        if (!items || !Array.isArray(items)) {
+            if (typeof sb !== 'undefined') {
+                const { data, error } = await sb.from('nerox_finances').select('*');
+                if (!error && data) {
+                    items = data;
+                }
+            }
+        }
+        if (!Array.isArray(items)) items = [];
+
+        const limit = 18000000;
+        let totalIncome = 0;
+
+        items.forEach(item => {
+            const cat = (item.category || '').trim().toLowerCase();
+            const desc = (item.description || item.desc || '').toLowerCase();
+            // Kizárva a tőkebefizetések: category === 'Tőke' vagy leírásban 'Indulótőke'
+            if (cat === 'tőke' || desc.includes('indulótőke')) {
+                return;
+            }
+            const amount = parseFloat(item.amount) || 0;
+            const isIncome = item.type === 'income' || (amount > 0 && item.type !== 'expense');
+            if (isIncome) {
+                totalIncome += Math.abs(amount);
+            }
+        });
+
+        const rawPct = limit > 0 ? (totalIncome / limit) * 100 : 0;
+        const widthPct = Math.min(100, Math.max(0, rawPct));
+        const formattedIncome = Math.round(totalIncome).toLocaleString('hu-HU') + ' Ft';
+        const formattedLimit = Number(limit).toLocaleString('hu-HU') + ' Ft';
+
+        const textEl = document.getElementById('afaProgressText');
+        if (textEl) {
+            textEl.textContent = `${formattedIncome} / ${formattedLimit} (${rawPct.toFixed(1)}%)`;
+        }
+
+        const barEl = document.getElementById('afaProgressBar');
+        if (barEl) {
+            barEl.style.width = widthPct + '%';
+            if (rawPct >= 95) {
+                barEl.className = 'bg-rose-500 h-2.5 rounded-full transition-all duration-300';
+            } else if (rawPct >= 80) {
+                barEl.className = 'bg-amber-500 h-2.5 rounded-full transition-all duration-300';
+            } else {
+                barEl.className = 'bg-teal-500 h-2.5 rounded-full transition-all duration-300';
+            }
+        }
+    } catch (err) {
+        console.error('Hiba az ÁFA-keret progress számításakor:', err);
+    }
+}
+
+// Új pénzügyi tétel mentésekor is lefusson az ÁFA-keret kalkuláció
+document.getElementById('finance-form')?.addEventListener('submit', () => {
+    setTimeout(() => {
+        if (typeof updateAfaProgress === 'function') updateAfaProgress();
+    }, 600);
+});
 
 function ensureMaintenanceAlertsCard() {
     if (document.getElementById('overview-maintenance-card')) return;
