@@ -349,6 +349,17 @@
                             <span>ÁFA-mentesség / Adózási előkészítés – a végső döntéshez könyvelői egyeztetés szükséges</span>
                         </div>
 
+                        <!-- GÖRDÜLŐ ÉVES BEVÉTEL / ÁFA-KERET FIGYELŐ -->
+                        <div class="space-y-1.5 p-3 rounded-lg bg-slate-900/60 border border-slate-800">
+                            <div class="flex justify-between items-center text-xs">
+                                <span class="text-slate-300 font-medium">Gördülő éves bevétel / ÁFA-keret figyelő</span>
+                                <span id="afaProgressText" class="font-bold text-teal-400">0 Ft / 18 000 000 Ft (0%)</span>
+                            </div>
+                            <div class="w-full bg-slate-950 rounded-full h-2.5 overflow-hidden border border-slate-700/60">
+                                <div id="afaProgressBar" class="bg-teal-500 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                        </div>
+
                         <!-- HATÁRIDŐK LISTÁJA -->
                         <div id="taxDeadlinesContainer" class="space-y-2"></div>
                     </div>
