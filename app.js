@@ -1559,6 +1559,9 @@ function exportFinancesCsv() {
 }
 
 function ensureFinanceFilters() {
+    const container = document.getElementById('finance-filter-container');
+    if (!container) return;
+    return;
     const monthBar = document.querySelector('#section-finances .flex.items-center.gap-2.flex-wrap');
     if (monthBar && !document.getElementById('finance-header-csv-btn')) {
         const topCsv = document.createElement('button');
