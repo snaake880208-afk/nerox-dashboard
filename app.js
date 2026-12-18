@@ -220,7 +220,7 @@ async function logout() {
 
 // Adatok betöltése
 async function loadAllData() {
-    const [projectsRes, financesRes, assetsRes, logsRes, driveRes, tasksRes, consumablesRes, flightLogsRes, customersRes] = await Promise.all([
+    const [projectsRes, financesRes, assetsRes, logsRes, driveRes, tasksRes, consumablesRes, flightLogsRes, customersRes, taxDeadlinesRes] = await Promise.all([
         sb.from('nerox_projects').select('*').order('created_at', { ascending: false }),
         sb.from('nerox_finances').select('*').order('transaction_date', { ascending: false }),
         sb.from('nerox_assets').select('*').order('asset_code', { ascending: true }),
@@ -229,8 +229,17 @@ async function loadAllData() {
         sb.from('nerox_tasks').select('*').order('created_at', { ascending: false }),
         sb.from('nerox_consumables').select('*').order('name', { ascending: true }),
         sb.from('nerox_flight_logs').select('*').order('flight_date', { ascending: false }),
-        sb.from('nerox_customers').select('*').order('name', { ascending: true })
+        sb.from('nerox_customers').select('*').order('name', { ascending: true }),
+        sb.from('nerox_tax_deadlines').select('*').order('due_date', { ascending: true })
     ]);
+
+    if (taxDeadlinesRes?.error) {
+        console.error('Hiba a nerox_tax_deadlines lekérdezésekor:', taxDeadlinesRes.error);
+    }
+    cachedTaxDeadlines = taxDeadlinesRes?.data || [];
+    if (typeof renderTaxDeadlines === 'function') {
+        renderTaxDeadlines();
+    }
 
     if (customersRes?.error) {
         console.error('Hiba a nerox_customers lekérdezésekor:', customersRes.error);
