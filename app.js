@@ -622,43 +622,55 @@ function renderFuelLogs(fuelLogs) {
 // Tankolás mentése és automatikus költségkönyvelése
 document.getElementById('fuel-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const vehicle = document.getElementById('fuel-vehicle')?.value || 'Ismeretlen';
-    const liters = parseFloat(document.getElementById('fuel-liters')?.value) || 0;
-    const cost = parseInt(document.getElementById('fuel-cost')?.value, 10) || 0;
-    const mileageVal = document.getElementById('fuel-mileage')?.value;
-    const mileage = mileageVal ? parseInt(mileageVal, 10) : null;
-    const notes = document.getElementById('fuel-notes')?.value || '';
+    try {
+        const vehicle = document.getElementById('fuel-vehicle')?.value || 'Ismeretlen';
+        const liters = parseFloat(document.getElementById('fuel-liters')?.value) || 0;
+        const cost = parseInt(document.getElementById('fuel-cost')?.value, 10) || 0;
+        const mileageVal = document.getElementById('fuel-mileage')?.value;
+        const mileage = mileageVal ? parseInt(mileageVal, 10) : null;
+        const notes = document.getElementById('fuel-notes')?.value || '';
 
-    const { error: fuelError } = await sb.from('nerox_fuel_logs').insert([{
-        vehicle,
-        liters,
-        cost,
-        mileage,
-        notes
-    }]);
+        const { error: fuelError } = await sb.from('nerox_fuel_logs').insert([{
+            vehicle,
+            liters,
+            cost,
+            mileage,
+            notes
+        }]);
 
-    if (fuelError) {
-        alert('Hiba a tankolás rögzítésekor: ' + fuelError.message);
-        return;
+        if (fuelError) {
+            console.error('Hiba a nerox_fuel_logs mentésekor:', fuelError);
+            alert('Hiba a tankolás rögzítésekor: ' + fuelError.message);
+            return;
+        }
+
+        const todayStr = new Date().toISOString().split('T')[0];
+        const desc = `Tankolás: ${vehicle} (${liters}L)${notes ? ' - ' + notes : ''}`;
+        const { error: finError } = await sb.from('nerox_finances').insert([{
+            type: 'expense',
+            category: 'Üzemanyag',
+            amount: cost,
+            description: desc,
+            transaction_date: todayStr,
+            payment_method: 'Bankkártya'
+        }]);
+
+        if (finError) {
+            console.error('Hiba a nerox_finances automatikus könyvelésekor:', finError);
+            alert('A tankolás bejegyezve, de a pénzügyi tétel könyvelése sikertelen: ' + finError.message);
+        } else {
+            alert('✅ Tankolás és Cash-Flow tétel sikeresen rögzítve!');
+        }
+
+        e.target.reset();
+        await loadAllData();
+        if (typeof loadFuelLogs === 'function') {
+            await loadFuelLogs();
+        }
+    } catch (err) {
+        console.error('Váratlan hiba a tankolás mentése során:', err);
+        alert('Váratlan hiba történt a mentés során: ' + (err.message || err));
     }
-
-    const todayStr = new Date().toISOString().split('T')[0];
-    const desc = `Tankolás: ${vehicle} (${liters}L)${notes ? ' - ' + notes : ''}`;
-    const { error: finError } = await sb.from('nerox_finances').insert([{
-        type: 'expense',
-        category: 'Üzemanyag',
-        amount: cost,
-        description: desc,
-        transaction_date: todayStr,
-        payment_method: 'Bankkártya'
-    }]);
-
-    if (finError) {
-        alert('A tankolás bejegyezve, de a pénzügyi tétel könyvelése sikertelen: ' + finError.message);
-    }
-
-    e.target.reset();
-    loadAllData();
 });
 
 // === KISZÁLLÁSI & ÜZEMANYAG-KALKULÁTOR LOGIKA ===
