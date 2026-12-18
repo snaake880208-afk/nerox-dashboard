@@ -239,7 +239,9 @@ async function loadAllData() {
     if (consumablesRes?.error) {
         console.error('Hiba a nerox_consumables lekérdezésekor:', consumablesRes.error);
     }
-    renderConsumables(consumablesRes?.data || []);
+    if (typeof renderConsumables === 'function') {
+        renderConsumables(consumablesRes?.data || []);
+    }
 
     const allTasks = tasksRes?.data || [];
     renderProjects(projectsRes.data || []);
