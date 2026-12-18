@@ -234,7 +234,9 @@ async function loadAllData() {
     if (flightLogsRes?.error) {
         console.error('Hiba a nerox_flight_logs lekérdezésekor:', flightLogsRes.error);
     }
-    renderFlightLogs(flightLogsRes?.data || []);
+    if (typeof renderFlightLogs === 'function') {
+        renderFlightLogs(flightLogsRes?.data || []);
+    }
 
     if (consumablesRes?.error) {
         console.error('Hiba a nerox_consumables lekérdezésekor:', consumablesRes.error);
@@ -244,9 +246,9 @@ async function loadAllData() {
     }
 
     const allTasks = tasksRes?.data || [];
-    renderProjects(projectsRes.data || []);
-    renderFinances(financesRes.data || []);
-    ensureFinanceFilters();
+    if (typeof renderProjects === 'function') { renderProjects(projectsRes.data || []); }
+    if (typeof renderFinances === 'function') { renderFinances(financesRes.data || []); }
+    if (typeof ensureFinanceFilters === 'function') { ensureFinanceFilters(); }
     if (typeof applyFinanceFilters === 'function') { applyFinanceFilters(); }
     // Supabase lekérdezési hibák ellenőrzése és naplózása
     if (projectsRes.error) console.error('Hiba a nerox_projects lekérdezésekor:', projectsRes.error);
@@ -270,15 +272,15 @@ async function loadAllData() {
             `;
         }
     } else {
-        renderAssets(assetsRes.data || []);
+        if (typeof renderAssets === 'function') { renderAssets(assetsRes.data || []); }
     }
-    renderLogs(logsRes.data || []);
-    renderDriveLogs(driveRes.data || []);
-    renderCompliance(allTasks, logsRes.data || []);
-    renderTasks(allTasks);
-    renderMaintenanceAlerts(assetsRes.data || []);
-    loadWeatherWidget();
-    loadFuelLogs();
+    if (typeof renderLogs === 'function') { renderLogs(logsRes.data || []); }
+    if (typeof renderDriveLogs === 'function') { renderDriveLogs(driveRes.data || []); }
+    if (typeof renderCompliance === 'function') { renderCompliance(allTasks, logsRes.data || []); }
+    if (typeof renderTasks === 'function') { renderTasks(allTasks); }
+    if (typeof renderMaintenanceAlerts === 'function') { renderMaintenanceAlerts(assetsRes.data || []); }
+    if (typeof loadWeatherWidget === 'function') { loadWeatherWidget(); }
+    if (typeof loadFuelLogs === 'function') { loadFuelLogs(); }
 }
 
 function ensureMaintenanceAlertsCard() {
