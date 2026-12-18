@@ -201,7 +201,7 @@ async function loadAllData() {
     renderProjects(projectsRes.data || []);
     renderFinances(financesRes.data || []);
     ensureFinanceFilters();
-    applyFinanceFilters();
+    if (typeof applyFinanceFilters === 'function') { applyFinanceFilters(); }
     // Supabase lekérdezési hibák ellenőrzése és naplózása
     if (projectsRes.error) console.error('Hiba a nerox_projects lekérdezésekor:', projectsRes.error);
     if (financesRes.error) console.error('Hiba a nerox_finances lekérdezésekor:', financesRes.error);
