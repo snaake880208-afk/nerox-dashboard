@@ -95,6 +95,38 @@ function removeChatBadge() {
         badge.classList.add('hidden');
         badge.style.display = 'none';
     }
+    if (window._latestMsgTimestamp) {
+        localStorage.setItem('nerox_last_read_msg', window._latestMsgTimestamp);
+    }
+}
+
+async function checkUnreadChatMessages() {
+    try {
+        if (!sb) return;
+        const { data, error } = await sb
+            .from('nerox_messages')
+            .select('id, created_at')
+            .order('created_at', { ascending: false })
+            .limit(1);
+        if (error || !data || data.length === 0) return;
+
+        const latestMsg = data[0];
+        window._latestMsgTimestamp = latestMsg.created_at;
+        const lastRead = localStorage.getItem('nerox_last_read_msg');
+
+        if (isChatClosed()) {
+            if (!lastRead || new Date(latestMsg.created_at) > new Date(lastRead)) {
+                showChatBadge();
+            } else {
+                removeChatBadge();
+            }
+        } else {
+            localStorage.setItem('nerox_last_read_msg', latestMsg.created_at);
+            removeChatBadge();
+        }
+    } catch (e) {
+        console.error('Olvasatlan chat üzenetek ellenőrzési hiba:', e);
+    }
 }
 
 function initChatUnreadNotification(session) {
