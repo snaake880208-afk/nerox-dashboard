@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="hu" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nerox Kft. – Céges Irányítópult</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/jpeg" href="IMG-20260716-WA0000.jpg">
+    <link rel="apple-touch-icon" href="IMG-20260716-WA0000.jpg">
+    <meta name="theme-color" content="#0f172a">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- BEJELENTKEZŐ KÉPERNYŐ -->
+    <div id="auth-screen" class="fixed inset-0 bg-slate-950 flex items-center justify-center p-4 z-50">
+        <div class="glass-card p-8 max-w-md w-full shadow-2xl">
+            <div class="flex items-center gap-3 mb-6">
+                <div class="w-10 h-10 rounded-lg bg-teal-600 flex items-center justify-center text-xl font-bold">N</div>
+                <div>
+                    <h1 class="text-xl font-bold text-white">NEROX IRÁNYÍTÓPULT</h1>
+                    <p class="text-xs text-slate-400">Yarvis & Redqueen Felügyelt Rendszer</p>
+                </div>
+            </div>
+            <form id="login-form" class="space-y-4">
+                <div>
+                    <label class="block text-sm text-slate-300 mb-1">E-mail cím</label>
+                    <input type="email" id="login-email" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-teal-500">
+                </div>
+                <div>
+                    <label class="block text-sm text-slate-300 mb-1">Jelszó</label>
+                    <input type="password" id="login-password" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-teal-500">
+                </div>
+                <p id="login-error" class="text-red-400 text-sm hidden"></p>
+                <button type="submit" class="w-full py-2.5 bg-teal-600 hover:bg-teal-500 text-white font-semibold rounded-lg transition">
+                    Belépés a rendszerbe
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- FŐ ALKALMAZÁS -->
+    <div id="app-screen" class="hidden flex-1 flex flex-col">
+        <!-- YARVIS WATCHDOG SÁV -->
+        <div id="watchdog-banner" class="bg-amber-950/80 border-b border-amber-700/50 px-4 py-2 text-xs md:text-sm flex items-center justify-between">
+            <div onclick="switchTab('compliance')" class="flex items-center gap-2 overflow-x-auto whitespace-nowrap cursor-pointer hover:opacity-80 transition" title="Megfelelés (Aegis) megnyitása">
+                <span class="px-2 py-0.5 bg-teal-600 text-white font-bold rounded text-xs">YARVIS WATCHDOG</span>
+                <span id="top-alert-text" class="text-amber-200">Rendszer ellenőrzése folyamatban...</span>
+            </div>
+            <button onclick="loadAllData()" class="text-slate-300 hover:text-white ml-2" title="Frissítés">
+                <i class="fa-solid fa-rotate-right"></i>
+            </button>
+        </div>
+
+        <!-- FEJLÉC -->
+        <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-lg bg-teal-600 flex items-center justify-center font-bold text-lg">N</div>
+                <div>
+                    <h1 class="font-bold text-base md:text-lg leading-tight">CÉGES IRÁNYÍTÓPULT</h1>
+                    <p class="text-xs text-slate-400" id="user-display">Bejelentkezve</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="openModal('project-modal')" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white text-xs md:text-sm font-medium rounded-lg">
+                    <i class="fa-solid fa-plus mr-1"></i> Új munka
+                </button>
+                <button onclick="openModal('finance-modal')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs md:text-sm font-medium rounded-lg">
+                    <i class="fa-solid fa-coins mr-1"></i> Pénzügy
+                </button>
+                <button id="install-btn" class="hidden px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs md:text-sm font-medium rounded-lg">
+                    <i class="fa-solid fa-download mr-1"></i> Telepítés
+                </button>
+                <button onclick="logout()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-red-900/60 text-slate-300 rounded-lg text-xs" title="Kilépés">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- OLDALSÁV + TARTALOM -->
+        <div class="flex-1 flex flex-col md:flex-row">
+            <!-- MENÜ -->
+            <nav class="bg-slate-900/60 border-b md:border-b-0 md:border-r border-slate-800 p-2 md:w-56 flex md:flex-col gap-1 overflow-x-auto">
+                <button onclick="switchTab('overview')" id="tab-overview" class="nav-btn nav-active flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-chart-pie w-4"></i> Áttekintés
+                </button>
+                <button onclick="switchTab('projects')" id="tab-projects" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-briefcase w-4"></i> Munkák
+                </button>
+                <button onclick="switchTab('finances')" id="tab-finances" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-wallet w-4"></i> Pénzügy
+                </button>
+                <button onclick="switchTab('assets')" id="tab-assets" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-gears w-4"></i> Eszközök
+                </button>
+                <button onclick="switchTab('ai')" id="tab-ai" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-robot w-4"></i> Yarvis & Redqueen
+                </button>
+                <button onclick="switchTab('compliance')" id="tab-compliance" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-shield-halved w-4"></i> Megfelelés (Aegis)
+                </button>
+                <button onclick="switchTab('tasks')" id="tab-tasks" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-list-check w-4"></i> Csapatfeladatok
+                </button>
+                <button onclick="switchTab('mester')" id="tab-mester" class="nav-btn text-slate-300 hover:bg-slate-800 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+                    <i class="fa-solid fa-wand-magic-sparkles w-4"></i> Mester
+                </button>
+            </nav>
+
+            <!-- FŐ TARTALOMTERÜLET -->
+            <main class="flex-1 p-4 md:p-6 overflow-y-auto space-y-6">
+                
+                <!-- ÁTTEKINTÉS TAB -->
+                <div id="section-overview" class="tab-section space-y-6">
+                    <!-- IDŐJÁRÁS ÉS DRÓNREPÜLÉSI STÁTUSZ -->
+                    <div class="glass-card p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-lg bg-teal-600/20 border border-teal-500/30 flex items-center justify-center text-teal-400 text-lg">
+                                <i class="fa-solid fa-cloud-sun"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                                    Helyszíni Időjárás & Drónrepülési Státusz
+                                    <span class="text-xs font-normal text-slate-400 lowercase">(Seregélyes)</span>
+                                </h2>
+                                <p class="text-xs text-slate-400">Valós idejű repülési és meteorológiai telemetria</p>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-4 text-sm w-full md:w-auto justify-between md:justify-end">
+                            <div class="flex items-center gap-2 text-slate-300">
+                                <i class="fa-solid fa-temperature-half text-amber-400"></i>
+                                <span>Hőmérséklet: <strong id="weather-temp" class="text-white">-- °C</strong></span>
+                            </div>
+                            <div class="flex items-center gap-2 text-slate-300">
+                                <i class="fa-solid fa-wind text-sky-400"></i>
+                                <span>Szél: <strong id="weather-wind" class="text-white">-- km/h</strong></span>
+                            </div>
+                            <div class="flex items-center gap-2 text-slate-300">
+                                <i class="fa-solid fa-droplet text-blue-400"></i>
+                                <span>Csapadék / Pára: <strong id="weather-rain" class="text-white">-- %</strong></span>
+                            </div>
+                            <div class="flex items-center gap-2 text-slate-300">
+                                <i class="fa-solid fa-temperature-arrow-down text-indigo-400"></i>
+                                <span>Harmatpont: <strong id="weather-dewpoint" class="text-white">-- °C</strong></span>
+                            </div>
+                            <span id="drone-flight-badge" class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                                Státusz ellenőrzése...
+                            </span>
+                            <span id="weather-wash-badge" class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                                ELLENŐRZÉS...
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div onclick="switchTab('projects')" class="glass-card p-4 cursor-pointer hover:border-teal-500/50 transition group" title="Ugrás a Munkák nézetre">
+                            <div class="text-slate-400 text-xs uppercase font-semibold group-hover:text-teal-400 transition">Aktív munkák</div>
+                            <div class="text-2xl font-bold mt-1" id="kpi-active-projects">0 db</div>
+                            <div class="text-xs text-teal-400 mt-1" id="kpi-open-quotes">0 függő ajánlat</div>
+                        </div>
+                        <div onclick="switchTab('finances')" class="glass-card p-4 cursor-pointer hover:border-teal-500/50 transition group" title="Ugrás a Pénzügy nézetre">
+                            <div class="text-slate-400 text-xs uppercase font-semibold group-hover:text-teal-400 transition">Nettó Egyenleg</div>
+                            <div class="text-2xl font-bold mt-1" id="kpi-balance">0 Ft</div>
+                            <div class="text-xs text-slate-400 mt-1" id="kpi-income-expense">Bevétel / Kiadás</div>
+                        </div>
+                        <div onclick="switchTab('assets')" class="glass-card p-4 cursor-pointer hover:border-teal-500/50 transition group" title="Ugrás az Eszközök nézetre">
+                            <div class="text-slate-400 text-xs uppercase font-semibold group-hover:text-teal-400 transition">Eszközpark</div>
+                            <div class="text-2xl font-bold mt-1" id="kpi-assets-ok">0 üzemképes</div>
+                            <div class="text-xs text-amber-400 mt-1" id="kpi-assets-warn">0 karbantartásra vár</div>
+                        </div>
+                        <div onclick="switchTab('ai')" class="glass-card p-4 cursor-pointer hover:border-teal-500/50 transition group" title="Ugrás az AI felügyelet nézetre">
+                            <div class="text-slate-400 text-xs uppercase font-semibold group-hover:text-teal-400 transition">AI Felügyelet</div>
+                            <div class="text-2xl font-bold mt-1 text-teal-400">Aktív</div>
+                            <div class="text-xs text-slate-400 mt-1">Yarvis + Redqueen online</div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <!-- LEGUTÓBBI MUNKÁK -->
+                        <div class="glass-card p-4">
+                            <div class="flex justify-between items-center mb-3">
+                                <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300">Aktív Munkák & Projektek</h2>
+                                <button onclick="switchTab('projects')" class="text-xs text-teal-400 hover:underline">Összes</button>
+                            </div>
+                            <div id="overview-projects-list" class="space-y-2.5 text-sm"></div>
+                        </div>
+
+                        <!-- AI NAPLÓ -->
+                        <div class="glass-card p-4">
+                            <div class="flex justify-between items-center mb-3">
+                                <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300">Yarvis & Redqueen Napló</h2>
+                                <button onclick="switchTab('ai')" class="text-xs text-teal-400 hover:underline">Részletek</button>
+                            </div>
+                            <div id="overview-ai-logs" class="space-y-2.5 text-sm"></div>
+                        </div>
+                    </div>
+
+                    <!-- GOOGLE DRIVE DOKUMENTUMFIGYELŐ KÁRTYA -->
+                    <div class="glass-card p-5">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xl">📂</span>
+                                <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Google Drive Dokumentumfigyelő</h2>
+                            </div>
+                            <span class="text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                                Automatikus szinkron
+                            </span>
+                        </div>
+                        <div id="drive-logs-list" class="space-y-3">
+                            <p class="text-slate-500 text-sm">Még nincs rögzített Google Drive elemzés.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MUNKÁK TAB -->
+                <div id="section-projects" class="tab-section hidden space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h2 class="text-lg font-bold">Munkák és Projektek kezelése</h2>
+                        <button onclick="openModal('project-modal')" class="px-3 py-1.5 bg-teal-600 rounded-lg text-sm font-medium">+ Új munka</button>
+                    </div>
+                    <div id="full-projects-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                </div>
+
+                <!-- PÉNZÜGY TAB -->
+                <div id="section-finances" class="tab-section hidden space-y-4">
+                    <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
+                        <h2 class="text-lg font-bold">Pénzügyi napló (Cash-Flow)</h2>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <div class="flex items-center gap-2 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-300">
+                                <i class="fa-regular fa-calendar text-teal-400"></i>
+                                <label for="finance-month-filter" class="font-medium whitespace-nowrap">Hónap:</label>
+                                <input type="month" id="finance-month-filter" onchange="onFinanceMonthChange(this.value)" class="bg-transparent text-white border-0 focus:outline-none cursor-pointer text-xs">
+                                <button type="button" onclick="clearFinanceMonthFilter()" class="text-slate-400 hover:text-white ml-1 text-xs" title="Összes hónap mutatása"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                            <button onclick="openModal('finance-modal')" class="px-3 py-1.5 bg-teal-600 rounded-lg text-sm font-medium whitespace-nowrap">+ Tétel rögzítése</button>
+                        </div>
+                    </div>
+
+                    <!-- HÓNAP ÉS KATEGÓRIA ÖSSZESÍTŐ SÁV -->
+                    <div id="finance-month-summary-bar" class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                        <div class="glass-card p-3">
+                            <div class="text-[11px] text-slate-400 uppercase font-semibold">Havi Bevétel</div>
+                            <div class="text-lg font-bold text-emerald-400 mt-0.5" id="month-kpi-income">0 Ft</div>
+                        </div>
+                        <div class="glass-card p-3">
+                            <div class="text-[11px] text-slate-400 uppercase font-semibold">Havi Kiadás</div>
+                            <div class="text-lg font-bold text-rose-400 mt-0.5" id="month-kpi-expense">0 Ft</div>
+                        </div>
+                        <div class="glass-card p-3">
+                            <div class="text-[11px] text-slate-400 uppercase font-semibold">Tiszta Egyenleg</div>
+                            <div class="text-lg font-bold mt-0.5" id="month-kpi-net">0 Ft</div>
+                        </div>
+                        <div class="glass-card p-3">
+                            <div class="text-[11px] text-slate-400 uppercase font-semibold">Legnagyobb Költség</div>
+                            <div class="text-sm font-bold text-amber-300 mt-0.5 truncate" id="month-kpi-top-expense">-</div>
+                        </div>
+                    </div>
+
+                    <div class="glass-card overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="border-b border-slate-700 text-slate-400 text-xs uppercase">
+                                <tr>
+                                    <th class="p-3">Dátum</th>
+                                    <th class="p-3">Kategória</th>
+                                    <th class="p-3">Leírás</th>
+                                    <th class="p-3">Mód</th>
+                                    <th class="p-3 text-right">Összeg</th>
+                                </tr>
+                            </thead>
+                            <tbody id="finances-table-body" class="divide-y divide-slate-800"></tbody>
+                        </table>
+                    </div>
+
+                    <!-- TANKOLÁS & ÚTNYILVÁNTARTÁS KÁRTYA -->
+                    <div class="glass-card p-5 space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                            <div class="flex items-center gap-2">
+                                <i class="fa-solid fa-gas-pump text-teal-400 text-lg"></i>
+                                <h3 class="font-bold text-base text-white">Tankolás & Útnyilvántartás</h3>
+                            </div>
+                            <span class="text-xs text-slate-400">Üzemanyag & Menetnapló</span>
+                        </div>
+
+                        <form id="fuel-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-xs text-slate-400 mb-1">Jármű / Gép *</label>
+                                <select id="fuel-vehicle" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                                    <option value="Citroën Jumper">Citroën Jumper</option>
+                                    <option value="Güde Fuel 250">Güde Fuel 250</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-400 mb-1">Mennyiség (liter) *</label>
+                                <input type="number" id="fuel-liters" step="0.01" required placeholder="pl. 45.5" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-400 mb-1">Összeg (Ft) *</label>
+                                <input type="number" id="fuel-cost" required placeholder="pl. 28000" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-400 mb-1">Km-óra állás</label>
+                                <input type="number" id="fuel-mileage" placeholder="pl. 182450" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                            </div>
+                            <div class="sm:col-span-2 lg:col-span-1">
+                                <label class="block text-xs text-slate-400 mb-1">Útvonal / Megjegyzés</label>
+                                <input type="text" id="fuel-notes" placeholder="pl. Seregélyes - Székesfehérvár oda-vissza" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                            </div>
+                            <div class="flex items-end sm:col-span-2 lg:col-span-1">
+                                <button type="submit" class="w-full py-2 px-4 bg-teal-600 hover:bg-teal-500 text-white font-semibold rounded-lg text-sm transition">
+                                    <i class="fa-solid fa-plus mr-1"></i> Rögzítés
+                                </button>
+                            </div>
+                        </form>
+
+                        <div class="pt-4 border-t border-slate-800">
+                            <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Legutóbbi Tankolások & Menetek</h4>
+                            <div id="fuel-logs-list" class="space-y-2">
+                                <p class="text-slate-500 text-sm">Még nincs rögzített tankolás.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ESZKÖZÖK TAB -->
+                <div id="section-assets" class="tab-section hidden space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h2 class="text-lg font-bold">Eszközpark és Flotta (GEP-001+)</h2>
+                        <button onclick="openModal('asset-modal')" class="px-3 py-1.5 bg-teal-600 rounded-lg text-sm font-medium">+ Új eszköz</button>
+                    </div>
+                    <div id="full-assets-list" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+
+                    <!-- FOGYÓANYAGOK & VEGYSZEREK -->
+                    <div class="pt-6 border-t border-slate-800 space-y-4">
+                        <div class="flex justify-between items-center">
+                            <h2 class="text-lg font-bold">Fogyóanyagok & Vegyszerek</h2>
+                            <button onclick="openModal('consumable-modal')" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white rounded-lg text-sm font-medium transition">+ Új fogyóanyag</button>
+                        </div>
+                        <div id="consumables-list" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+                    </div>
+
+                    <!-- SOFTWASH VEGYSZERKEVERŐ & BATCH KALKULÁTOR -->
+                    <div class="pt-6 border-t border-slate-800 space-y-4">
+                        <div class="glass-card p-5 space-y-4 border border-teal-500/30">
+                            <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-800 pb-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-10 h-10 rounded-lg bg-teal-600/20 border border-teal-500/30 flex items-center justify-center text-teal-400 text-lg">
+                                        <i class="fa-solid fa-flask"></i>
+                                    </div>
+                                    <div>
+                                        <h3 class="font-bold text-base text-white flex items-center gap-2">
+                                            Softwash Vegyszerkeverő & Batch Kalkulátor
+                                            <span class="text-xs font-normal text-teal-400 bg-teal-950/60 px-2 py-0.5 rounded border border-teal-500/40">Helyszíni recept</span>
+                                        </h3>
+                                        <p class="text-xs text-slate-400">Nátrium-hipoklorit (SH), víz és felületaktív adalék pontos számítása</p>
+                                    </div>
+                                </div>
+                                <button type="button" onclick="copySoftwashRecipe()" class="self-start sm:self-auto px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-teal-300 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer">
+                                    <i class="fa-solid fa-copy"></i> Recept másolása
+                                </button>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                                <div>
+                                    <label class="block text-slate-400 mb-1 font-medium">Felület típusa / Célkoncentráció</label>
+                                    <select id="sw-surface" onchange="updateSoftwashPreset()" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-teal-500 text-xs">
+                                        <option value="3.5" selected>Cseréptető (Mohásodás, alga - 3.5%)</option>
+                                        <option value="4.5">Palatető / Zuzmó (Erős szennyeződés - 4.5%)</option>
+                                        <option value="1.5">Nemesvakolat / Homlokzat (Zöld alga - 1.5%)</option>
+                                        <option value="5.0">Térkő / Ipari beton (Fekete foltok - 5.0%)</option>
+                                        <option value="0.8">Napelem (Finom bio-réteg - 0.8%)</option>
+                                        <option value="custom">Egyedi koncentráció megadása</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-slate-400 mb-1 font-medium">Cél aktív töménység (%)</label>
+                                    <input type="number" id="sw-target-percent" step="0.1" value="3.5" oninput="calcSoftwashBatch()" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-teal-500 text-xs">
+                                </div>
+                                <div>
+                                    <label class="block text-slate-400 mb-1 font-medium">Tartályméret / Kész oldat (liter)</label>
+                                    <input type="number" id="sw-batch-size" step="5" value="200" oninput="calcSoftwashBatch()" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-teal-500 text-xs">
+                                </div>
+                            </div>
+
+                            <!-- SZÁMÍTOTT EREDMÉNYEK -->
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                                <div class="p-3 bg-slate-900/90 rounded-lg border border-teal-500/30 text-center">
+                                    <div class="text-[11px] text-teal-400 uppercase font-semibold">15% Nátrium-hipoklorit</div>
+                                    <div id="sw-sh-liters" class="text-xl font-bold text-white mt-1">46.7 L</div>
+                                    <div class="text-[10px] text-slate-400 mt-0.5">Tömény vegyszer</div>
+                                </div>
+                                <div class="p-3 bg-slate-900/90 rounded-lg border border-sky-500/30 text-center">
+                                    <div class="text-[11px] text-sky-400 uppercase font-semibold">Tiszta víz</div>
+                                    <div id="sw-water-liters" class="text-xl font-bold text-white mt-1">153.3 L</div>
+                                    <div class="text-[10px] text-slate-400 mt-0.5">Hígító vízmennyiség</div>
+                                </div>
+                                <div class="p-3 bg-slate-900/90 rounded-lg border border-indigo-500/30 text-center">
+                                    <div class="text-[11px] text-indigo-400 uppercase font-semibold">Surfactant (Tapadásnövelő)</div>
+                                    <div id="sw-surfactant-ml" class="text-xl font-bold text-indigo-300 mt-1">1 000 ml</div>
+                                    <div class="text-[10px] text-slate-400 mt-0.5">5 ml / liter oldat</div>
+                                </div>
+                                <div class="p-3 bg-slate-900/90 rounded-lg border border-emerald-500/30 text-center">
+                                    <div class="text-[11px] text-emerald-400 uppercase font-semibold">Becsült felület</div>
+                                    <div id="sw-est-area" class="text-xl font-bold text-emerald-300 mt-1">~600 - 800 m²</div>
+                                    <div class="text-[10px] text-slate-400 mt-0.5">3-4 m² / liter fedés</div>
+                                </div>
+                            </div>
+
+                            <!-- MUNKAVÉDELMI FIGYELMEZTETÉS -->
+                            <div class="flex items-start gap-2.5 p-3 rounded-lg bg-amber-950/40 border border-amber-600/40 text-amber-200 text-xs">
+                                <i class="fa-solid fa-triangle-exclamation text-amber-400 mt-0.5"></i>
+                                <div class="leading-relaxed">
+                                    <strong>Munkavédelmi előírás (Aegis):</strong> Nátrium-hipoklorit permetezésénél ABEK-P3 kombinált szűrős gázálarc, védőszemüveg és vegyszerálló gumikesztyű viselése kötelező. A környező növényzetet kezelés előtt és után bő vízzel le kell áztatni!
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <script>
+                    function updateSoftwashPreset() {
+                        const sel = document.getElementById('sw-surface');
+                        const targetInput = document.getElementById('sw-target-percent');
+                        if (sel && targetInput && sel.value !== 'custom') {
+                            targetInput.value = sel.value;
+                        }
+                        calcSoftwashBatch();
+                    }
+
+                    function calcSoftwashBatch() {
+                        const target = parseFloat(document.getElementById('sw-target-percent')?.value) || 0;
+                        const total = parseFloat(document.getElementById('sw-batch-size')?.value) || 0;
+                        const baseStrength = 15.0; // 15% SH
+
+                        const shLiters = Math.min(total, Math.max(0, (total * target) / baseStrength));
+                        const waterLiters = Math.max(0, total - shLiters);
+                        const surfactantMl = Math.round(total * 5); // 5ml / L
+                        const minArea = Math.round(total * 3);
+                        const maxArea = Math.round(total * 4);
+
+                        const shEl = document.getElementById('sw-sh-liters');
+                        const waterEl = document.getElementById('sw-water-liters');
+                        const surfEl = document.getElementById('sw-surfactant-ml');
+                        const areaEl = document.getElementById('sw-est-area');
+
+                        if (shEl) shEl.textContent = shLiters.toFixed(1) + ' L';
+                        if (waterEl) waterEl.textContent = waterLiters.toFixed(1) + ' L';
+                        if (surfEl) surfEl.textContent = surfactantMl.toLocaleString('hu-HU') + ' ml';
+                        if (areaEl) areaEl.textContent = '~' + minArea + ' - ' + maxArea + ' m²';
+                    }
+
+                    function copySoftwashRecipe() {
+                        const sel = document.getElementById('sw-surface');
+                        const surfaceName = sel ? sel.options[sel.selectedIndex].text : 'Softwash felület';
+                        const target = document.getElementById('sw-target-percent')?.value || '3.5';
+                        const total = document.getElementById('sw-batch-size')?.value || '200';
+                        const sh = document.getElementById('sw-sh-liters')?.textContent || '';
+                        const water = document.getElementById('sw-water-liters')?.textContent || '';
+                        const surf = document.getElementById('sw-surfactant-ml')?.textContent || '';
+                        const area = document.getElementById('sw-est-area')?.textContent || '';
+
+                        const recipe = `🧪 NEROX SOFTWASH KEVERÉSI RECEPT\n` +
+                                       `Célfelület: ${surfaceName}\n` +
+                                       `Kész oldat: ${total} liter (${target}% aktív töménység)\n` +
+                                       `----------------------------------------\n` +
+                                       `• 15% Nátrium-hipoklorit (SH): ${sh}\n` +
+                                       `• Tiszta víz: ${water}\n` +
+                                       `• Tapadásnövelő (Surfactant): ${surf}\n` +
+                                       `• Várható lefedhető terület: ${area}\n` +
+                                       `Munkavédelem: ABEK-P3 álarc és növények előáztatása kötelező!`;
+
+                        navigator.clipboard.writeText(recipe).then(() => {
+                            alert('✅ Softwash keverési recept sikeresen a vágólapra másolva!');
+                        }).catch(() => {
+                            alert(recipe);
+                        });
+                    }
+                    </script>
+                </div>
+
+                <!-- YARVIS & REDQUEEN TAB -->
+                <div id="section-ai" class="tab-section hidden space-y-4">
+                    <h2 class="text-lg font-bold">Yarvis & Redqueen Felügyeleti Központ</h2>
+                    <div id="full-ai-logs" class="space-y-3"></div>
+                </div>
+
+                <!-- MEGFELELÉS (AEGIS) TAB -->
+                <div id="section-compliance" class="tab-section hidden space-y-4">
+                    <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
+                        <div>
+                            <h2 class="text-lg font-bold flex items-center gap-2">
+                                <i class="fa-solid fa-shield-halved text-teal-400"></i> Megfelelés & Jogi Ellenőrzés (Aegis)
+                            </h2>
+                            <p class="text-xs text-slate-400">Munkavédelem, környezetvédelem, drón engedélyek és hatósági auditok</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="glass-card p-4 space-y-3">
+                            <h3 class="font-bold text-sm uppercase tracking-wider text-amber-400 flex items-center gap-2">
+                                <i class="fa-solid fa-triangle-exclamation"></i> Nyitott feladatok és kötelezettségek
+                            </h3>
+                            <div id="compliance-open-list" class="space-y-2"></div>
+                        </div>
+
+                        <div class="glass-card p-4 space-y-3">
+                            <h3 class="font-bold text-sm uppercase tracking-wider text-emerald-400 flex items-center gap-2">
+                                <i class="fa-solid fa-circle-check"></i> Teljesített megfelelőségi tételek
+                            </h3>
+                            <div id="compliance-done-list" class="space-y-2"></div>
+                        </div>
+                    </div>
+                </div>
+<!-- MESTER (Munkaterv és Kivitelezési terv) -->
+<div id="section-mester" class="tab-section hidden space-y-6">
+    <div class="glass-card p-6 space-y-4">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-teal-600/20 border border-teal-500/30 flex items-center justify-center text-teal-400 text-lg">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+            </div>
+            <div>
+                <h2 class="text-base font-bold text-white uppercase tracking-wider">Mester – Munkaterv & Kivitelezés</h2>
+                <p class="text-xs text-slate-400">Írd le a feladatot, és a Mester összeállítja az eszközlistát, tisztítószereket és a pontos munkamenetet.</p>
+            </div>
+        </div>
+
+        <textarea id="mester-input" rows="3"
+            placeholder="Pl.: 100 nm napelem tisztítás családi ház tetején, enyhén poros, 30 fokos dőlésszög..."
+            class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-teal-500 text-sm"></textarea>
+
+        <div class="flex items-center justify-between gap-3">
+            <span id="mester-status" class="text-xs text-slate-400"></span>
+            <button type="button" id="mester-generate-btn" onclick="runMesterPlanner()"
+                class="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-semibold text-sm flex items-center gap-2 transition cursor-pointer">
+                <i class="fa-solid fa-hammer"></i> Terv készítése
+            </button>
+        </div>
+    </div>
+
+    <div id="mester-result-card" class="glass-card p-6 hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                <i class="fa-solid fa-clipboard-list text-teal-400"></i> Elkészült Munkaterv
+            </h3>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="copyMesterPlan()"
+                    class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1.5 border border-slate-700 transition cursor-pointer">
+                    <i class="fa-solid fa-copy"></i> Másolás
+                </button>
+                <button type="button" onclick="printMesterPlan()"
+                    class="px-3 py-1.5 rounded-lg bg-teal-600/20 hover:bg-teal-600/30 text-teal-300 text-xs font-medium flex items-center gap-1.5 border border-teal-500/40 transition cursor-pointer">
+                    <i class="fa-solid fa-print"></i> Nyomtatás / PDF
+                </button>
+            </div>
+        </div>
+        <div id="mester-result-content" class="text-sm text-slate-200 whitespace-pre-wrap leading-relaxed"></div>
+    </div>
+</div>
+            </main>
+        </div>
+    </div>
+
+    <!-- ÚJ MUNKA MODAL -->
+    <div id="project-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+        <div class="glass-card p-6 max-w-md w-full space-y-4">
+            <h3 class="text-lg font-bold">Új munka rögzítése</h3>
+            <form id="project-form" class="space-y-3">
+                <input type="text" id="p-client" placeholder="Ügyfél neve *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <input type="text" id="p-service" placeholder="Szolgáltatás (pl. Tetőmosás, Napelem) *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <!-- GYORS KALKULÁTOR -->
+                <div class="p-3 bg-slate-950/60 border border-slate-800 rounded-lg space-y-2 text-xs">
+                    <div class="font-semibold text-slate-300 flex items-center justify-between">
+                        <span><i class="fa-solid fa-calculator text-teal-400 mr-1"></i> Gyors kalkulátor (opcionális)</span>
+                    </div>
+                    <select id="calc-type" class="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded text-slate-200 text-xs">
+                        <option value="napelem" data-rate="1200" data-unit="m2">Napelem (1 200 Ft/m²)</option>
+                        <option value="tetomosas" data-rate="2200" data-unit="m2">Tetőmosás (2 200 Ft/m²)</option>
+                        <option value="terko" data-rate="1500" data-unit="m2">Térkő (1 500 Ft/m²)</option>
+                        <option value="dron" data-rate="35000" data-unit="alkalom">Drónos hőkamera (35 000 Ft/alkalom)</option>
+                    </select>
+                    <div class="grid grid-cols-2 gap-2">
+                        <input type="number" id="calc-qty" placeholder="Mennyiség (m² / db)" class="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded text-slate-200 text-xs">
+                        <input type="number" id="calc-km" placeholder="Kiszállás (km, 250 Ft/km)" class="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded text-slate-200 text-xs">
+                    </div>
+                    <div class="flex gap-2 pt-1">
+                        <button type="button" id="calc-btn-calculate" class="flex-1 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-teal-400 rounded text-xs font-medium">Ár kiszámítása</button>
+                        <button type="button" id="calc-btn-copy" class="flex-1 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded text-xs">Ajánlat szöveg másolása</button>
+                    </div>
+                </div>
+                <input type="text" id="p-address" placeholder="Helyszín / Cím" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="number" id="p-price" placeholder="Várható ár (Ft)" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                    <select id="p-status" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                        <option value="Érdeklődés">Érdeklődés</option>
+                        <option value="Árajánlat kiküldve">Árajánlat kiküldve</option>
+                        <option value="Ütemezve">Ütemezve</option>
+                        <option value="Folyamatban">Folyamatban</option>
+                        <option value="Kész / Számlázandó">Kész / Számlázandó</option>
+                    </select>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('project-modal')" class="px-4 py-2 bg-slate-800 rounded-lg text-sm">Mégse</button>
+                    <button type="submit" class="px-4 py-2 bg-teal-600 rounded-lg text-sm font-semibold">Mentés</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ÚJ PÉNZÜGYI TÉTEL MODAL -->
+    <div id="finance-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+        <div class="glass-card p-6 max-w-md w-full space-y-4">
+            <h3 class="text-lg font-bold">Pénzügyi tétel rögzítése</h3>
+            <form id="finance-form" class="space-y-3">
+                <select id="f-type" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                    <option value="expense">Kiadás (-)</option>
+                    <option value="income">Bevétel (+)</option>
+                </select>
+                <input type="text" id="f-category" placeholder="Kategória (pl. Üzemanyag, Vegyszer, Munkadíj) *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <input type="number" id="f-amount" placeholder="Összeg (Ft) *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <input type="text" id="f-desc" placeholder="Megjegyzés" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('finance-modal')" class="px-4 py-2 bg-slate-800 rounded-lg text-sm">Mégse</button>
+                    <button type="submit" class="px-4 py-2 bg-teal-600 rounded-lg text-sm font-semibold">Mentés</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ÚJ ESZKÖZ MODAL -->
+    <div id="asset-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+        <div class="glass-card p-6 max-w-md w-full space-y-4">
+            <h3 class="text-lg font-bold">Új eszköz felvétele</h3>
+            <form id="asset-form" class="space-y-3">
+                <input type="text" id="a-code" placeholder="Azonosító (pl. GEP-005) *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <input type="text" id="a-name" placeholder="Eszköz neve *" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <select id="a-status" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                    <option value="Üzemképes">Üzemképes</option>
+                    <option value="Karbantartásra vár">Karbantartásra vár</option>
+                    <option value="Szervizben">Szervizben</option>
+                </select>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('asset-modal')" class="px-4 py-2 bg-slate-800 rounded-lg text-sm">Mégse</button>
+                    <button type="submit" class="px-4 py-2 bg-teal-600 rounded-lg text-sm font-semibold">Mentés</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- BIZTONSÁGI ELLENŐRZŐLISTA MODAL -->
+    <div id="safety-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+        <div class="glass-card p-6 max-w-md w-full space-y-4">
+            <div class="flex justify-between items-center">
+                <h3 class="text-lg font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-shield-halved text-teal-400"></i> Biztonsági ellenőrzőlista
+                </h3>
+                <button type="button" onclick="closeModal('safety-modal')" class="text-slate-400 hover:text-white text-sm">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form id="safety-form" class="space-y-3">
+                <div class="space-y-2 text-sm text-slate-200">
+                    <label class="flex items-center gap-3 p-2 rounded-lg bg-slate-900/60 border border-slate-800 hover:border-slate-700 cursor-pointer">
+                        <input type="checkbox" id="chk-powerlines" class="w-4 h-4 rounded text-teal-600 focus:ring-teal-500 bg-slate-900 border-slate-700">
+                        <span>Légvezetékek ellenőrizve</span>
+                    </label>
+                    <label class="flex items-center gap-3 p-2 rounded-lg bg-slate-900/60 border border-slate-800 hover:border-slate-700 cursor-pointer">
+                        <input type="checkbox" id="chk-roof" class="w-4 h-4 rounded text-teal-600 focus:ring-teal-500 bg-slate-900 border-slate-700">
+                        <span>Tetőhéjazat állapota rögzítve</span>
+                    </label>
+                    <label class="flex items-center gap-3 p-2 rounded-lg bg-slate-900/60 border border-slate-800 hover:border-slate-700 cursor-pointer">
+                        <input type="checkbox" id="chk-fall-protection" class="w-4 h-4 rounded text-teal-600 focus:ring-teal-500 bg-slate-900 border-slate-700">
+                        <span>Leesés elleni védelem és kikötés kész</span>
+                    </label>
+                    <label class="flex items-center gap-3 p-2 rounded-lg bg-slate-900/60 border border-slate-800 hover:border-slate-700 cursor-pointer">
+                        <input type="checkbox" id="chk-cordon" class="w-4 h-4 rounded text-teal-600 focus:ring-teal-500 bg-slate-900 border-slate-700">
+                        <span>Munkaterület elkerítve</span>
+                    </label>
+                    <label class="flex items-center gap-3 p-2 rounded-lg bg-slate-900/60 border border-slate-800 hover:border-slate-700 cursor-pointer">
+                        <input type="checkbox" id="chk-airspace" class="w-4 h-4 rounded text-teal-600 focus:ring-teal-500 bg-slate-900 border-slate-700">
+                        <span>Drón légtér tiszta</span>
+                    </label>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('safety-modal')" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-sm">Bezárás</button>
+                    <button type="submit" class="px-4 py-2 bg-teal-600 hover:bg-teal-500 text-white rounded-lg text-sm font-semibold">Mentés</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ÚJ FOGYÓANYAG / VEGYSZER MODAL -->
+    <div id="consumable-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+        <div class="glass-card p-6 max-w-md w-full space-y-4">
+            <div class="flex justify-between items-center">
+                <h3 class="text-lg font-bold flex items-center gap-2 text-white">
+                    <i class="fa-solid fa-flask-vial text-teal-400"></i> Új fogyóanyag rögzítése
+                </h3>
+                <button type="button" onclick="closeModal('consumable-modal')" class="text-slate-400 hover:text-white text-sm">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form id="consumable-form" class="space-y-3">
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">Anyag megnevezése *</label>
+                    <input type="text" id="c-name" placeholder="pl. Nátrium-hipoklorit 15%" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Kategória *</label>
+                        <select id="c-category" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                            <option value="Vegyszer">Vegyszer</option>
+                            <option value="Védőfelszerelés">Védőfelszerelés</option>
+                            <option value="Alkatrész">Alkatrész</option>
+                            <option value="Egyéb">Egyéb</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Mértékegység *</label>
+                        <input type="text" id="c-unit" placeholder="pl. liter, kg, db" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Jelenlegi készlet *</label>
+                        <input type="number" id="c-quantity" step="0.1" placeholder="pl. 60" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Minimum szint *</label>
+                        <input type="number" id="c-min-quantity" step="0.1" placeholder="pl. 20" required class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-teal-500">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('consumable-modal')" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-sm">Mégse</button>
+                    <button type="submit" class="px-4 py-2 bg-teal-600 hover:bg-teal-500 text-white rounded-lg text-sm font-semibold">Mentés</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
