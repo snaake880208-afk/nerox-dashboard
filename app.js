@@ -220,15 +220,21 @@ async function logout() {
 
 // Adatok betöltése
 async function loadAllData() {
-    const [projectsRes, financesRes, assetsRes, logsRes, driveRes, tasksRes, consumablesRes] = await Promise.all([
+    const [projectsRes, financesRes, assetsRes, logsRes, driveRes, tasksRes, consumablesRes, flightLogsRes] = await Promise.all([
         sb.from('nerox_projects').select('*').order('created_at', { ascending: false }),
         sb.from('nerox_finances').select('*').order('transaction_date', { ascending: false }),
         sb.from('nerox_assets').select('*').order('asset_code', { ascending: true }),
         sb.from('nerox_ai_logs').select('*').neq('log_type', 'drive_audit').order('created_at', { ascending: false }).limit(20),
         sb.from('nerox_ai_logs').select('*').eq('log_type', 'drive_audit').order('created_at', { ascending: false }).limit(6),
         sb.from('nerox_tasks').select('*').order('created_at', { ascending: false }),
-        sb.from('nerox_consumables').select('*').order('name', { ascending: true })
+        sb.from('nerox_consumables').select('*').order('name', { ascending: true }),
+        sb.from('nerox_flight_logs').select('*').order('flight_date', { ascending: false })
     ]);
+
+    if (flightLogsRes?.error) {
+        console.error('Hiba a nerox_flight_logs lekérdezésekor:', flightLogsRes.error);
+    }
+    renderFlightLogs(flightLogsRes?.data || []);
 
     if (consumablesRes?.error) {
         console.error('Hiba a nerox_consumables lekérdezésekor:', consumablesRes.error);
