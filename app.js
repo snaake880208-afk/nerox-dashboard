@@ -652,7 +652,7 @@ document.getElementById('fuel-form')?.addEventListener('submit', async (e) => {
             amount: cost,
             description: desc,
             transaction_date: todayStr,
-            payment_method: 'Bankkártya'
+            payment_method: 'Átutalás'
         }]);
 
         if (finError) {
