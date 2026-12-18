@@ -461,6 +461,71 @@ document.getElementById('fuel-form')?.addEventListener('submit', async (e) => {
     loadAllData();
 });
 
+// === KISZÁLLÁSI & ÜZEMANYAG-KALKULÁTOR LOGIKA ===
+function calcTravelCost() {
+    const getVal = (ids, def) => {
+        for (const id of ids) {
+            const el = document.getElementById(id);
+            if (el && el.value !== '') return parseFloat(el.value) || 0;
+        }
+        return def;
+    };
+
+    const setTxt = (ids, val) => {
+        const formatted = Math.round(val).toLocaleString('hu-HU') + ' Ft';
+        for (const id of ids) {
+            const el = document.getElementById(id);
+            if (el) el.textContent = formatted;
+        }
+    };
+
+    const distance = getVal(['travel-distance', 'travel-km', 'calc-travel-distance'], 100);
+    const consumption = getVal(['travel-consumption', 'travel-avg-cons', 'calc-travel-cons'], 9.5);
+    const fuelPrice = getVal(['travel-fuel-price', 'travel-fuel-cost-per-l', 'calc-travel-fuel-price'], 620);
+    const toll = getVal(['travel-toll', 'travel-vignette', 'calc-travel-toll'], 0);
+    const travelTime = getVal(['travel-time', 'travel-hours', 'calc-travel-time'], 2);
+    const crew = getVal(['travel-crew', 'travel-crew-size', 'calc-travel-crew'], 2);
+    const hourlyRate = getVal(['travel-hourly-rate', 'travel-rate', 'calc-travel-hourly-rate'], 5000);
+    const margin = getVal(['travel-margin', 'travel-margin-pct', 'calc-travel-margin'], 30);
+
+    // Számítások
+    const fuelCost = (distance / 100) * consumption * fuelPrice;
+    const laborCost = travelTime * crew * hourlyRate;
+    const totalCost = fuelCost + toll + laborCost;
+    const offerPrice = totalCost * (1 + margin / 100);
+
+    setTxt(['travel-fuel-cost', 'out-travel-fuel-cost', 'travel-res-fuel'], fuelCost);
+    setTxt(['travel-labor-cost', 'out-travel-labor-cost', 'travel-res-labor'], laborCost);
+    setTxt(['travel-total-cost', 'travel-cost-total', 'out-travel-total-cost', 'travel-res-total'], totalCost);
+    setTxt(['travel-offer-price', 'travel-price-total', 'out-travel-offer-price', 'travel-res-offer'], offerPrice);
+}
+
+function initTravelCalculator() {
+    const inputIds = [
+        'travel-distance', 'travel-km', 'calc-travel-distance',
+        'travel-consumption', 'travel-avg-cons', 'calc-travel-cons',
+        'travel-fuel-price', 'travel-fuel-cost-per-l', 'calc-travel-fuel-price',
+        'travel-toll', 'travel-vignette', 'calc-travel-toll',
+        'travel-time', 'travel-hours', 'calc-travel-time',
+        'travel-crew', 'travel-crew-size', 'calc-travel-crew',
+        'travel-hourly-rate', 'travel-rate', 'calc-travel-hourly-rate',
+        'travel-margin', 'travel-margin-pct', 'calc-travel-margin'
+    ];
+
+    inputIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el && !el.dataset.travelBound) {
+            el.dataset.travelBound = 'true';
+            el.addEventListener('input', calcTravelCost);
+            el.addEventListener('change', calcTravelCost);
+        }
+    });
+    calcTravelCost();
+}
+
+document.addEventListener('DOMContentLoaded', initTravelCalculator);
+setTimeout(initTravelCalculator, 500);
+
 let cachedTasks = [];
 
 let taskFilterStatus = 'all';
