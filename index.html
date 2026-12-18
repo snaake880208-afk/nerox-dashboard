@@ -232,6 +232,11 @@
                     <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
                         <h2 class="text-lg font-bold">Pénzügyi napló (Cash-Flow)</h2>
                         <div class="flex items-center gap-2 flex-wrap">
+                            <div id="finance-filter-container" class="flex items-center gap-1.5 flex-wrap text-xs">
+                                <button onclick="typeof setFinanceFilter==='function'?setFinanceFilter('all'):(typeof setFinanceTypeFilter==='function'?setFinanceTypeFilter('all'):null)" id="btn-finance-filter-all" data-type="all" class="finance-filter-btn px-2.5 py-1 rounded-lg border border-teal-600 bg-teal-600/20 text-teal-300 font-medium whitespace-nowrap">Mind</button>
+                                <button onclick="typeof setFinanceFilter==='function'?setFinanceFilter('income'):(typeof setFinanceTypeFilter==='function'?setFinanceTypeFilter('income'):null)" id="btn-finance-filter-income" data-type="income" class="finance-filter-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap">Bevételek</button>
+                                <button onclick="typeof setFinanceFilter==='function'?setFinanceFilter('expense'):(typeof setFinanceTypeFilter==='function'?setFinanceTypeFilter('expense'):null)" id="btn-finance-filter-expense" data-type="expense" class="finance-filter-btn px-2.5 py-1 rounded-lg border border-slate-800 text-slate-400 hover:text-white whitespace-nowrap">Kiadások</button>
+                            </div>
                             <div class="flex items-center gap-2 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-300">
                                 <i class="fa-regular fa-calendar text-teal-400"></i>
                                 <label for="finance-month-filter" class="font-medium whitespace-nowrap">Hónap:</label>
