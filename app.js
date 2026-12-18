@@ -331,9 +331,142 @@ function renderFlightLogs(logs) {
 
     const allTasks = tasksRes?.data || [];
     if (typeof renderProjects === 'function') { renderProjects(projectsRes.data || []); }
+    window.cachedFinances = financesRes.data || [];
     if (typeof renderFinances === 'function') { renderFinances(financesRes.data || []); }
     if (typeof ensureFinanceFilters === 'function') { ensureFinanceFilters(); }
     if (typeof applyFinanceFilters === 'function') { applyFinanceFilters(); }
+    if (typeof updateFinanceMonthSummary === 'function') { updateFinanceMonthSummary(window.cachedFinances); }
+
+// === PÉNZÜGYI HAVI ÖSSZESÍTŐ KÁRTYÁK FRISSÍTÉSE (TRANSACTION_DATE ALAPJÁN) ===
+function updateFinanceMonthSummary(customItems) {
+    let items = customItems;
+    if (!items || !Array.isArray(items)) {
+        items = window.cachedFinances || [];
+    }
+    if (!Array.isArray(items)) items = [];
+
+    const monthInput = document.getElementById('finance-month-filter');
+    const selectedMonth = monthInput ? monthInput.value.trim() : '';
+
+    // Ha van kiválasztott hónap, transaction_date alapján szűrünk, egyébként minden tételből
+    const filteredItems = items.filter(row => {
+        if (!selectedMonth) return true;
+        const d = (row.transaction_date || row.created_at || '').slice(0, 7);
+        return d === selectedMonth;
+    });
+
+    let totalIncome = 0;
+    let totalExpense = 0;
+    const expenseByCategory = {};
+
+    filteredItems.forEach(row => {
+        const rawAmount = Number(row.amount) || 0;
+        const type = (row.type || '').toLowerCase();
+        const cat = (row.category || 'Egyéb').trim();
+
+        if (type === 'income' || (!type && rawAmount > 0)) {
+            totalIncome += Math.abs(rawAmount);
+        } else if (type === 'expense' || (!type && rawAmount < 0)) {
+            const amt = Math.abs(rawAmount);
+            totalExpense += amt;
+            expenseByCategory[cat] = (expenseByCategory[cat] || 0) + amt;
+        }
+    });
+
+    const netBalance = totalIncome - totalExpense;
+
+    // Legnagyobb összegű kiadási kategória megkeresése
+    let topCatName = '-';
+    let topCatAmount = 0;
+    for (const [cat, amt] of Object.entries(expenseByCategory)) {
+        if (amt > topCatAmount) {
+            topCatAmount = amt;
+            topCatName = cat;
+        }
+    }
+
+    const incEl = document.getElementById('month-kpi-income');
+    const expEl = document.getElementById('month-kpi-expense');
+    const netEl = document.getElementById('month-kpi-net');
+    const topEl = document.getElementById('month-kpi-top-expense');
+
+    if (incEl) incEl.textContent = `${Math.round(totalIncome).toLocaleString('hu-HU')} Ft`;
+    if (expEl) expEl.textContent = `${Math.round(totalExpense).toLocaleString('hu-HU')} Ft`;
+    if (netEl) {
+        netEl.textContent = `${netBalance >= 0 ? '+' : ''}${Math.round(netBalance).toLocaleString('hu-HU')} Ft`;
+        netEl.className = netBalance >= 0 ? 'text-lg font-bold text-emerald-400 mt-0.5' : 'text-lg font-bold text-rose-400 mt-0.5';
+    }
+    if (topEl) {
+        if (topCatAmount > 0) {
+            topEl.textContent = `${topCatName} (${Math.round(topCatAmount).toLocaleString('hu-HU')} Ft)`;
+            topEl.title = `${topCatName}: ${Math.round(topCatAmount).toLocaleString('hu-HU')} Ft`;
+        } else {
+            topEl.textContent = '-';
+            topEl.title = '';
+        }
+    }
+
+    // Áttekintés kártyák frissítése
+    const kpiBalanceEl = document.getElementById('kpi-balance');
+    const kpiIncExpEl = document.getElementById('kpi-income-expense');
+    if (kpiBalanceEl) kpiBalanceEl.textContent = `${netBalance >= 0 ? '+' : ''}${Math.round(netBalance).toLocaleString('hu-HU')} Ft`;
+    if (kpiIncExpEl) kpiIncExpEl.textContent = `+${Math.round(totalIncome).toLocaleString('hu-HU')} Ft / -${Math.round(totalExpense).toLocaleString('hu-HU')} Ft`;
+}
+
+// Függvény aliasok és globális elérhetőség
+window.updateFinanceMonthSummary = updateFinanceMonthSummary;
+window.updateFinanceCards = updateFinanceMonthSummary;
+window.updateFinanceSummary = updateFinanceMonthSummary;
+window.renderFinanceSummary = updateFinanceMonthSummary;
+
+// Hónapszűrő eseménykezelők felülírása és bekötése
+const _origOnFinanceMonthChange = window.onFinanceMonthChange;
+window.onFinanceMonthChange = function(val) {
+    if (typeof _origOnFinanceMonthChange === 'function') {
+        try { _origOnFinanceMonthChange(val); } catch (e) {}
+    } else if (typeof applyFinanceFilters === 'function') {
+        try { applyFinanceFilters(); } catch (e) {}
+    }
+    updateFinanceMonthSummary();
+};
+
+const _origClearFinanceMonthFilter = window.clearFinanceMonthFilter;
+window.clearFinanceMonthFilter = function() {
+    const monthInput = document.getElementById('finance-month-filter');
+    if (monthInput) monthInput.value = '';
+    if (typeof _origClearFinanceMonthFilter === 'function') {
+        try { _origClearFinanceMonthFilter(); } catch (e) {}
+    } else if (typeof applyFinanceFilters === 'function') {
+        try { applyFinanceFilters(); } catch (e) {}
+    }
+    updateFinanceMonthSummary();
+};
+
+// Eseményfigyelők inicializálása hónapváltáshoz és új pénzügyi tétel mentéséhez
+function initFinanceSummaryWatchers() {
+    const monthInput = document.getElementById('finance-month-filter');
+    if (monthInput && !monthInput.dataset.summaryBound) {
+        monthInput.dataset.summaryBound = 'true';
+        monthInput.addEventListener('change', () => updateFinanceMonthSummary());
+        monthInput.addEventListener('input', () => updateFinanceMonthSummary());
+    }
+    const finForm = document.getElementById('finance-form');
+    if (finForm && !finForm.dataset.summaryBound) {
+        finForm.dataset.summaryBound = 'true';
+        finForm.addEventListener('submit', () => {
+            setTimeout(() => {
+                if (typeof loadAllData === 'function') loadAllData();
+                else updateFinanceMonthSummary();
+            }, 700);
+        });
+    }
+}
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initFinanceSummaryWatchers);
+} else {
+    initFinanceSummaryWatchers();
+}
+setTimeout(initFinanceSummaryWatchers, 600);
     // Supabase lekérdezési hibák ellenőrzése és naplózása
     if (projectsRes.error) console.error('Hiba a nerox_projects lekérdezésekor:', projectsRes.error);
     if (financesRes.error) console.error('Hiba a nerox_finances lekérdezésekor:', financesRes.error);
