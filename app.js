@@ -202,7 +202,30 @@ async function loadAllData() {
     renderFinances(financesRes.data || []);
     ensureFinanceFilters();
     applyFinanceFilters();
-    renderAssets(assetsRes.data || []);
+    // Supabase lekérdezési hibák ellenőrzése és naplózása
+    if (projectsRes.error) console.error('Hiba a nerox_projects lekérdezésekor:', projectsRes.error);
+    if (financesRes.error) console.error('Hiba a nerox_finances lekérdezésekor:', financesRes.error);
+    if (logsRes.error) console.error('Hiba a nerox_ai_logs lekérdezésekor:', logsRes.error);
+    if (driveRes.error) console.error('Hiba a Drive audit lekérdezésekor:', driveRes.error);
+    if (tasksRes.error) console.error('Hiba a nerox_tasks lekérdezésekor:', tasksRes.error);
+
+    if (assetsRes.error) {
+        console.error('Hiba a nerox_assets lekérdezésekor:', assetsRes.error);
+        const assetsContainer = document.getElementById('full-assets-list');
+        if (assetsContainer) {
+            assetsContainer.innerHTML = `
+                <div class="col-span-full p-4 rounded-xl bg-rose-950/80 border border-rose-500/50 text-rose-200 text-sm flex items-center gap-3 shadow-lg">
+                    <i class="fa-solid fa-circle-exclamation text-rose-400 text-2xl flex-shrink-0"></i>
+                    <div>
+                        <div class="font-bold text-white text-base">Hiba történt az eszközök betöltésekor!</div>
+                        <div class="text-xs text-rose-300 mt-1">${assetsRes.error.message || 'Adatbázis hiba a nerox_assets tábla elérésekor.'}</div>
+                    </div>
+                </div>
+            `;
+        }
+    } else {
+        renderAssets(assetsRes.data || []);
+    }
     renderLogs(logsRes.data || []);
     renderDriveLogs(driveRes.data || []);
     renderCompliance(allTasks, logsRes.data || []);
