@@ -238,6 +238,72 @@ async function loadAllData() {
         renderFlightLogs(flightLogsRes?.data || []);
     }
 
+// === REPÜLÉSI & HŐKAMERA NAPLÓ (ORION) MEGJELENÍTÉSE ===
+function renderFlightLogs(logs) {
+    const container = document.getElementById('flightLogsContainer');
+    const totalHoursEl = document.getElementById('flight-total-hours');
+    const totalCountEl = document.getElementById('flight-total-count');
+    const totalBatteryEl = document.getElementById('flight-total-battery');
+
+    const flightList = Array.isArray(logs) ? logs : [];
+
+    let totalMinutes = 0;
+    let totalBattery = 0;
+
+    flightList.forEach(log => {
+        const mins = parseFloat(log.duration_minutes || log.flight_duration_minutes || (log.duration_hours ? Number(log.duration_hours) * 60 : 0)) || 0;
+        totalMinutes += mins;
+        totalBattery += parseInt(log.battery_cycles || log.battery_cycle || log.battery_count || 0, 10) || 0;
+    });
+
+    const totalHours = totalMinutes / 60;
+
+    if (totalHoursEl) totalHoursEl.textContent = `${totalHours.toFixed(1)} óra`;
+    if (totalCountEl) totalCountEl.textContent = `${flightList.length} db`;
+    if (totalBatteryEl) totalBatteryEl.textContent = `${totalBattery} ciklus`;
+
+    if (!container) return;
+
+    if (flightList.length === 0) {
+        container.innerHTML = '<p class="text-slate-500 text-sm py-2">Még nincs rögzített drónrepülés a naplóban.</p>';
+        return;
+    }
+
+    container.innerHTML = flightList.map(item => {
+        const dateStr = item.flight_date || item.created_at
+            ? new Date(item.flight_date || item.created_at).toLocaleDateString('hu-HU', {
+                year: 'numeric', month: 'short', day: 'numeric'
+            }) : '-';
+        const pilot = item.pilot || item.pilot_name || item.operator || 'Pilóta';
+        const drone = item.drone_model || item.drone || 'DJI Orion';
+        const purpose = item.purpose || item.mission_type || item.notes || 'Hőkamerás / fotó felmérés';
+        const mins = parseFloat(item.duration_minutes || item.flight_duration_minutes || (item.duration_hours ? Number(item.duration_hours) * 60 : 0)) || 0;
+        const cycles = item.battery_cycles || item.battery_cycle || item.battery_count || 0;
+        const location = item.location || item.address || '';
+
+        return `
+            <div class="p-3 bg-slate-900/80 border border-slate-800 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-bold text-white text-sm flex items-center gap-1.5">
+                            <i class="fa-solid fa-plane-departure text-teal-400 text-xs"></i>
+                            ${drone}
+                        </span>
+                        <span class="text-xs px-2 py-0.5 rounded bg-teal-950/60 text-teal-300 border border-teal-500/40 font-mono">${mins} perc</span>
+                        <span class="text-xs px-2 py-0.5 rounded bg-indigo-950/60 text-indigo-300 border border-indigo-500/40">${cycles} akku-ciklus</span>
+                    </div>
+                    <div class="text-xs text-slate-300 mt-1">${purpose}</div>
+                    <div class="text-[11px] text-slate-500 flex items-center gap-3 mt-1 flex-wrap">
+                        <span><i class="fa-regular fa-calendar mr-1"></i>${dateStr}</span>
+                        <span><i class="fa-solid fa-user-astronaut mr-1 text-slate-400"></i>${pilot}</span>
+                        ${location ? `<span><i class="fa-solid fa-location-dot mr-1 text-slate-400"></i>${location}</span>` : ''}
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
     if (consumablesRes?.error) {
         console.error('Hiba a nerox_consumables lekérdezésekor:', consumablesRes.error);
     }
