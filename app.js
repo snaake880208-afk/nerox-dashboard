@@ -1251,6 +1251,287 @@ function initTravelCalculator() {
 document.addEventListener('DOMContentLoaded', initTravelCalculator);
 setTimeout(initTravelCalculator, 500);
 
+// ==========================================================================
+// === YARVIS ÉBRESZTŐSZAVAS HANGFIGYELŐ & BESZÉDFELISMERÉS (VOICE AI) ===
+// ==========================================================================
+const YARVIS_VOICE_API = 'https://yarvis-1mvz.onrender.com/api/voice';
+const YARVIS_WAKE_WORDS = ['yarvis', 'jarvis', 'járvis', 'yárvis', 'dzsárvis', 'džárvis', 'jarviz'];
+
+let yarvisRecognition = null;
+let isVoiceActive = false;
+let isAwaitingCommand = false;
+let activeModeTimeout = null;
+let isSpeakingOrProcessing = false;
+
+function updateVoiceUI(state) {
+    const btn = document.getElementById('btn-yarvis-voice');
+    const icon = document.getElementById('yarvis-voice-icon');
+    const label = document.getElementById('yarvis-voice-label');
+    if (!btn || !icon) return;
+
+    btn.classList.remove('bg-emerald-600', 'bg-amber-600', 'bg-indigo-600', 'bg-slate-800', 'hover:bg-emerald-500', 'hover:bg-amber-500', 'hover:bg-indigo-500', 'hover:bg-slate-700', 'border-emerald-500', 'border-amber-500', 'border-indigo-500', 'border-slate-700', 'text-emerald-200', 'text-amber-200', 'text-indigo-200', 'text-slate-300', 'animate-pulse');
+    icon.className = 'fa-solid';
+
+    switch (state) {
+        case 'listening':
+            btn.classList.add('bg-emerald-600/30', 'border-emerald-500/60', 'text-emerald-300', 'hover:bg-emerald-600/50');
+            icon.classList.add('fa-microphone', 'text-emerald-400');
+            if (label) label.textContent = 'Yarvis (Figyel)';
+            break;
+        case 'active':
+            btn.classList.add('bg-amber-600/40', 'border-amber-500', 'text-amber-200', 'animate-pulse');
+            icon.classList.add('fa-ear-listen', 'text-amber-300');
+            if (label) label.textContent = 'Yarvis (Parancsra vár...)';
+            break;
+        case 'processing':
+            btn.classList.add('bg-indigo-600/40', 'border-indigo-500', 'text-indigo-200');
+            icon.classList.add('fa-spinner', 'fa-spin', 'text-indigo-300');
+            if (label) label.textContent = 'Yarvis (Feldolgozás...)';
+            break;
+        case 'speaking':
+            btn.classList.add('bg-teal-600/40', 'border-teal-500', 'text-teal-200', 'animate-pulse');
+            icon.classList.add('fa-volume-high', 'text-teal-300');
+            if (label) label.textContent = 'Yarvis (Beszél)';
+            break;
+        case 'off':
+        default:
+            btn.classList.add('bg-slate-800', 'border-slate-700', 'text-slate-300', 'hover:bg-slate-700');
+            icon.classList.add('fa-microphone-slash');
+            if (label) label.textContent = 'Yarvis';
+            break;
+    }
+}
+
+function speakHungarian(text, onDone) {
+    if (!('speechSynthesis' in window)) {
+        console.warn('SpeechSynthesis nem támogatott ebben a böngészőben.');
+        if (onDone) onDone();
+        return;
+    }
+    window.speechSynthesis.cancel();
+    isSpeakingOrProcessing = true;
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'hu-HU';
+    utterance.rate = 1.05;
+    utterance.pitch = 1.0;
+
+    const voices = window.speechSynthesis.getVoices();
+    const huVoice = voices.find(v => v.lang && (v.lang.toLowerCase().startsWith('hu') || v.lang.includes('HU')));
+    if (huVoice) {
+        utterance.voice = huVoice;
+    }
+
+    utterance.onend = () => {
+        isSpeakingOrProcessing = false;
+        if (onDone) onDone();
+    };
+    utterance.onerror = (e) => {
+        console.error('SpeechSynthesis hiba:', e);
+        isSpeakingOrProcessing = false;
+        if (onDone) onDone();
+    };
+
+    window.speechSynthesis.speak(utterance);
+}
+
+function enterActiveMode() {
+    isAwaitingCommand = true;
+    updateVoiceUI('active');
+
+    speakHungarian('Figyelek.', () => {
+        if (isVoiceActive && isAwaitingCommand) {
+            updateVoiceUI('active');
+        }
+    });
+
+    if (activeModeTimeout) clearTimeout(activeModeTimeout);
+    activeModeTimeout = setTimeout(() => {
+        if (isAwaitingCommand) {
+            isAwaitingCommand = false;
+            if (isVoiceActive) {
+                updateVoiceUI('listening');
+            }
+        }
+    }, 10000);
+}
+
+function extractCommandAfterWakeWord(transcript) {
+    if (!transcript) return '';
+    const lower = transcript.toLowerCase();
+
+    for (const wake of YARVIS_WAKE_WORDS) {
+        const idx = lower.indexOf(wake);
+        if (idx !== -1) {
+            const rawCmd = transcript.slice(idx + wake.length).trim();
+            const cleanCmd = rawCmd.replace(/^[,:\s\-]+/, '').trim();
+            return cleanCmd;
+        }
+    }
+    return '';
+}
+
+async function sendToYarvisVoice(commandText) {
+    if (!commandText || !commandText.trim()) return;
+    isSpeakingOrProcessing = true;
+    updateVoiceUI('processing');
+
+    const userEmail = document.getElementById('user-display')?.textContent || 'Web User';
+
+    try {
+        const response = await fetch(YARVIS_VOICE_API, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/' },
+            body: JSON.stringify({
+                text: commandText.trim(),
+                user: userEmail
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP hiba: ${response.status}`);
+        }
+
+        const data = await response.();
+        const replyText = data.reply || data.response || data.message || 'Parancs végrehajtva.';
+
+        updateVoiceUI('speaking');
+        speakHungarian(replyText, () => {
+            isSpeakingOrProcessing = false;
+            if (isVoiceActive) {
+                updateVoiceUI('listening');
+            } else {
+                updateVoiceUI('off');
+            }
+        });
+    } catch (err) {
+        console.error('Yarvis Voice API hiba:', err);
+        const errMsg = 'Sajnálom, hiba történt a válaszadás során.';
+        updateVoiceUI('speaking');
+        speakHungarian(errMsg, () => {
+            isSpeakingOrProcessing = false;
+            if (isVoiceActive) {
+                updateVoiceUI('listening');
+            } else {
+                updateVoiceUI('off');
+            }
+        });
+    }
+}
+
+function initVoiceRecognition() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+        console.warn('SpeechRecognition API nem érhető el ebben a böngészőben.');
+        return null;
+    }
+
+    if (yarvisRecognition) return yarvisRecognition;
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'hu-HU';
+    recognition.continuous = true;
+    recognition.interimResults = false;
+
+    recognition.onresult = (event) => {
+        if (isSpeakingOrProcessing) return;
+
+        const lastResult = event.results[event.results.length - 1];
+        if (!lastResult || !lastResult[0]) return;
+        const transcript = lastResult[0].transcript.trim();
+        console.log('Hangbemenet észlelve:', transcript);
+
+        if (isAwaitingCommand) {
+            if (activeModeTimeout) clearTimeout(activeModeTimeout);
+            isAwaitingCommand = false;
+            sendToYarvisVoice(transcript);
+            return;
+        }
+
+        const lower = transcript.toLowerCase();
+        const hasWakeWord = YARVIS_WAKE_WORDS.some(w => lower.includes(w));
+
+        if (hasWakeWord) {
+            const cmd = extractCommandAfterWakeWord(transcript);
+            if (cmd && cmd.length > 0) {
+                sendToYarvisVoice(cmd);
+            } else {
+                enterActiveMode();
+            }
+        }
+    };
+
+    recognition.onerror = (event) => {
+        console.warn('SpeechRecognition eseményhiba:', event.error);
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+            isVoiceActive = false;
+            updateVoiceUI('off');
+        }
+    };
+
+    recognition.onend = () => {
+        if (isVoiceActive) {
+            try {
+                recognition.start();
+            } catch (e) {
+                setTimeout(() => {
+                    if (isVoiceActive) {
+                        try { recognition.start(); } catch (err) {}
+                    }
+                }, 400);
+            }
+        } else {
+            updateVoiceUI('off');
+        }
+    };
+
+    yarvisRecognition = recognition;
+    return yarvisRecognition;
+}
+
+function startVoiceRecognition() {
+    const recognition = initVoiceRecognition();
+    if (!recognition) {
+        alert('A böngésződ nem támogatja a beépített hangfelismerést (SpeechRecognition).');
+        return;
+    }
+
+    try {
+        isVoiceActive = true;
+        recognition.start();
+        updateVoiceUI('listening');
+    } catch (e) {
+        console.warn('Hangfelismerés már fut vagy indítási hiba:', e);
+        isVoiceActive = true;
+        updateVoiceUI('listening');
+    }
+}
+
+function toggleYarvisVoice() {
+    if (isVoiceActive) {
+        isVoiceActive = false;
+        isAwaitingCommand = false;
+        if (activeModeTimeout) clearTimeout(activeModeTimeout);
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        if (yarvisRecognition) {
+            try { yarvisRecognition.stop(); } catch (e) {}
+        }
+        updateVoiceUI('off');
+    } else {
+        startVoiceRecognition();
+    }
+}
+
+// Globális exportok
+window.updateVoiceUI = updateVoiceUI;
+window.speakHungarian = speakHungarian;
+window.enterActiveMode = enterActiveMode;
+window.extractCommandAfterWakeWord = extractCommandAfterWakeWord;
+window.sendToYarvisVoice = sendToYarvisVoice;
+window.initVoiceRecognition = initVoiceRecognition;
+window.startVoiceRecognition = startVoiceRecognition;
+window.toggleYarvisVoice = toggleYarvisVoice;
+
 let cachedTasks = [];
 
 let taskFilterStatus = 'all';
