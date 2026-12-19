@@ -646,6 +646,49 @@
         <div id="mester-result-content" class="text-sm text-slate-200 whitespace-pre-wrap leading-relaxed"></div>
     </div>
 </div>
+                                <!-- CÉGALAPÍTÁS TAB -->
+                <div id="section-launch" class="tab-section hidden space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div>
+                            <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-rocket text-teal-400"></i> Nerox Kft. – Alapítási Checklist
+                            </h2>
+                            <p class="text-xs text-slate-400 mt-0.5">Ideiglenes modul a cég megalapításáig (2027. márciusi indulás).</p>
+                        </div>
+                        <button id="btn-add-launch-item" onclick="if (typeof openLaunchModal === 'function') openLaunchModal(); else openModal('launch-item-modal');" class="px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-sm font-medium transition flex items-center gap-2 cursor-pointer self-start sm:self-auto">
+                            <i class="fa-solid fa-plus"></i> Új feladat
+                        </button>
+                    </div>
+
+                    <!-- Haladásjelző -->
+                    <div class="glass-card p-4 space-y-2">
+                        <div class="flex items-center justify-between text-sm">
+                            <span id="launch-progress-text" class="text-slate-300 font-medium">0 / 0 feladat kész</span>
+                            <span id="launch-progress-percent" class="text-teal-400 font-bold">0%</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-700/60">
+                            <div id="launch-progress-bar" class="h-full bg-teal-500 transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Szűrők -->
+                    <div class="flex flex-wrap items-center gap-3">
+                        <select id="launch-filter-category" onchange="renderLaunchChecklist()" class="bg-slate-900 border border-slate-700 text-slate-200 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-teal-500">
+                            <option value="all">Minden kategória</option>
+                        </select>
+                        <select id="launch-filter-status" onchange="renderLaunchChecklist()" class="bg-slate-900 border border-slate-700 text-slate-200 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-teal-500">
+                            <option value="all">Minden státusz</option>
+                            <option value="Függőben">Függőben</option>
+                            <option value="Folyamatban">Folyamatban</option>
+                            <option value="Várakozik">Várakozik</option>
+                            <option value="Kész">Kész</option>
+                        </select>
+                    </div>
+
+                    <!-- Lista konténer -->
+                    <div id="launch-checklist-container" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                </div>
+
             </main>
         </div>
     </div>
