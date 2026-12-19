@@ -499,7 +499,387 @@ setTimeout(initFinanceSummaryWatchers, 600);
     if (typeof loadWeatherWidget === 'function') { loadWeatherWidget(); }
     if (typeof loadFuelLogs === 'function') { loadFuelLogs(); }
     if (typeof updateAfaProgress === 'function') updateAfaProgress(financesRes.data);
+    if (typeof loadLaunchChecklist === 'function') { loadLaunchChecklist(); }
 }
+
+// ==========================================================================
+// === CÉGALAPÍTÁS ELLENŐRZŐLISTA (NEROX_LAUNCH_CHECKLIST) LOGIKA ===
+// ==========================================================================
+let allLaunchItems = [];
+
+async function loadLaunchChecklist() {
+    try {
+        const { data, error } = await sb
+            .from('nerox_launch_checklist')
+            .select('id, created_at, title, category, status, is_done, assigned_to, due_date, completed_at, doc_url, notes, sort_order')
+            .order('sort_order', { ascending: true })
+            .order('due_date', { ascending: true });
+
+        if (error) {
+            console.error('Hiba a nerox_launch_checklist lekérdezésekor:', error);
+            return;
+        }
+
+        allLaunchItems = data || [];
+        updateLaunchProgress(allLaunchItems);
+        populateLaunchCategoryFilter(allLaunchItems);
+        renderLaunchChecklist();
+    } catch (err) {
+        console.error('Váratlan hiba a loadLaunchChecklist futásakor:', err);
+    }
+}
+
+function updateLaunchProgress(items) {
+    const total = items.length;
+    const doneCount = items.filter(i => i.is_done || i.status === 'Kész').length;
+    const percent = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+
+    const textEl = document.getElementById('launch-progress-text');
+    const percentEl = document.getElementById('launch-progress-percent');
+    const barEl = document.getElementById('launch-progress-bar');
+
+    if (textEl) textEl.textContent = `${doneCount} / ${total} feladat kész`;
+    if (percentEl) percentEl.textContent = `${percent}%`;
+    if (barEl) {
+        barEl.style.width = `${percent}%`;
+    }
+}
+
+function populateLaunchCategoryFilter(items) {
+    const catSelect = document.getElementById('launch-filter-category');
+    if (!catSelect) return;
+    const currentVal = catSelect.value;
+    const categories = Array.from(new Set(items.map(i => (i.category || '').trim()).filter(Boolean))).sort();
+    
+    const existingOptions = Array.from(catSelect.options).map(o => o.value);
+    categories.forEach(cat => {
+        if (!existingOptions.includes(cat)) {
+            const opt = document.createElement('option');
+            opt.value = cat;
+            opt.textContent = cat;
+            catSelect.appendChild(opt);
+        }
+    });
+    if (currentVal) catSelect.value = currentVal;
+}
+
+function renderLaunchChecklist() {
+    const container = document.getElementById('launch-checklist-container');
+    if (!container) return;
+
+    const catFilter = document.getElementById('launch-filter-category')?.value || 'all';
+    const statusFilter = document.getElementById('launch-filter-status')?.value || 'all';
+
+    let filtered = allLaunchItems.filter(item => {
+        if (catFilter && catFilter !== 'all' && catFilter !== '' && item.category !== catFilter) {
+            return false;
+        }
+        if (statusFilter && statusFilter !== 'all' && statusFilter !== '') {
+            if (statusFilter === 'Kész' && !item.is_done && item.status !== 'Kész') return false;
+            if (statusFilter === 'Függőben' && (item.is_done || item.status === 'Kész')) return false;
+            if (statusFilter !== 'Kész' && statusFilter !== 'Függőben' && item.status !== statusFilter) return false;
+        }
+        return true;
+    });
+
+    if (filtered.length === 0) {
+        container.innerHTML = '<p class="text-slate-500 text-sm py-8 text-center col-span-full">Nincs megjeleníthető feladat a kiválasztott szűrés alapján.</p>';
+        return;
+    }
+
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    container.innerHTML = filtered.map(item => {
+        const isDone = Boolean(item.is_done || item.status === 'Kész');
+        const isOverdue = Boolean(!isDone && item.due_date && item.due_date < todayStr);
+
+        // Státusz badge: Kész = zöld, Folyamatban = kék, Várakozik = sárga/narancs, Függőben = szürke
+        let statusBadge = '';
+        const st = (item.status || (isDone ? 'Kész' : 'Függőben')).trim();
+        if (st === 'Kész' || isDone) {
+            statusBadge = '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-950/80 text-emerald-300 border border-emerald-500/40">Kész</span>';
+        } else if (st === 'Folyamatban') {
+            statusBadge = '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-sky-950/80 text-sky-300 border border-sky-500/40">Folyamatban</span>';
+        } else if (st === 'Várakozik') {
+            statusBadge = '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-amber-950/80 text-amber-300 border border-amber-500/40">Várakozik</span>';
+        } else {
+            statusBadge = `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-slate-800 text-slate-400 border border-slate-700">${st || 'Függőben'}</span>`;
+        }
+
+        const dueDisplay = item.due_date 
+            ? `<span class="${isOverdue ? 'text-rose-400 font-semibold' : 'text-slate-400'} flex items-center gap-1">
+                 <i class="fa-regular fa-calendar text-[11px]"></i>
+                 ${item.due_date} ${isOverdue ? '<span class="text-[10px] uppercase font-bold tracking-wider text-rose-500">(Lejárt!)</span>' : ''}
+               </span>`
+            : '';
+
+        const docBtn = item.doc_url ? `
+            <a href="${item.doc_url}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg bg-teal-950/60 hover:bg-teal-900/80 text-teal-300 border border-teal-500/40 transition">
+                <i class="fa-solid fa-file-lines"></i> Dokumentum megnyitása
+            </a>
+        ` : '';
+
+        const notesHtml = item.notes ? `
+            <div class="text-xs text-slate-400 mt-2 bg-slate-950/50 p-2.5 rounded-lg border border-slate-800/80 leading-relaxed">
+                <i class="fa-regular fa-comment-dots mr-1.5 text-slate-500"></i>${item.notes}
+            </div>
+        ` : '';
+
+        return `
+            <div class="glass-card p-4 flex flex-col justify-between gap-3 transition hover:border-slate-700 ${isDone ? 'opacity-75 bg-slate-900/40' : ''}">
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-2">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleLaunchItemDone('${item.id}', this.checked)" class="w-4 h-4 rounded accent-teal-500 bg-slate-800 border-slate-700 cursor-pointer flex-shrink-0" title="Készre jelölés">
+                            ${item.category ? `<span class="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-800/90 text-teal-300 border border-slate-700">${item.category}</span>` : ''}
+                            ${statusBadge}
+                        </div>
+                        <button onclick="editLaunchItem('${item.id}')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition flex items-center gap-1 cursor-pointer" title="Szerkesztés">
+                            <i class="fa-solid fa-pen-to-square text-[11px]"></i> Szerkesztés
+                        </button>
+                    </div>
+
+                    <div class="text-sm font-semibold ${isDone ? 'line-through text-slate-400' : 'text-white'} break-words">
+                        ${item.title || 'Névtelen feladat'}
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-3 text-xs mt-2 text-slate-400">
+                        ${item.assigned_to ? `<span class="flex items-center gap-1"><i class="fa-solid fa-user text-slate-500 text-[10px]"></i> ${item.assigned_to}</span>` : ''}
+                        ${dueDisplay}
+                    </div>
+
+                    ${notesHtml}
+                </div>
+
+                ${docBtn ? `<div class="pt-2 border-t border-slate-800/60 flex items-center justify-between">${docBtn}</div>` : ''}
+            </div>
+        `;
+    }).join('');
+}
+
+async function toggleLaunchItemDone(id, isDone) {
+    try {
+        const todayStr = new Date().toISOString().split('T')[0];
+        const updateData = {
+            is_done: isDone,
+            status: isDone ? 'Kész' : 'Függőben',
+            completed_at: isDone ? todayStr : null
+        };
+
+        const { error } = await sb
+            .from('nerox_launch_checklist')
+            .update(updateData)
+            .eq('id', id);
+
+        if (error) {
+            console.error('Hiba az állapot frissítésekor:', error);
+            alert('Hiba történt az állapot mentésekor: ' + error.message);
+        }
+        await loadLaunchChecklist();
+    } catch (err) {
+        console.error('Váratlan hiba a toggleLaunchItemDone futásakor:', err);
+    }
+}
+
+function getLaunchFormElement() {
+    return document.getElementById('launch-item-form') ||
+           document.getElementById('launch-form') ||
+           document.querySelector('#launch-item-modal form');
+}
+
+function findLaunchField(fieldName) {
+    const modal = document.getElementById('launch-item-modal');
+    if (!modal) return null;
+    const candidates = [
+        `launch-item-${fieldName}`,
+        `launch-${fieldName}`,
+        `l-${fieldName}`,
+        `item-${fieldName}`,
+        fieldName
+    ];
+    for (const id of candidates) {
+        const el = document.getElementById(id);
+        if (el && modal.contains(el)) return el;
+    }
+    return modal.querySelector(`[name="${fieldName}"]`);
+}
+
+function openNewLaunchItemModal() {
+    const form = getLaunchFormElement();
+    if (form) form.reset();
+    let idEl = findLaunchField('id');
+    if (idEl) idEl.value = '';
+    
+    if (typeof openModal === 'function') {
+        openModal('launch-item-modal');
+    } else {
+        document.getElementById('launch-item-modal')?.classList.remove('hidden');
+    }
+}
+
+function editLaunchItem(id) {
+    const item = allLaunchItems.find(i => String(i.id) === String(id));
+    if (!item) return;
+
+    let idEl = findLaunchField('id');
+    if (!idEl) {
+        const form = getLaunchFormElement();
+        if (form) {
+            idEl = document.createElement('input');
+            idEl.type = 'hidden';
+            idEl.id = 'launch-item-id';
+            form.appendChild(idEl);
+        }
+    }
+    if (idEl) idEl.value = item.id;
+
+    const titleEl = findLaunchField('title');
+    if (titleEl) titleEl.value = item.title || '';
+
+    const catEl = findLaunchField('category');
+    if (catEl) catEl.value = item.category || '';
+
+    const statusEl = findLaunchField('status');
+    if (statusEl) statusEl.value = item.status || (item.is_done ? 'Kész' : 'Függőben');
+
+    const assignedEl = findLaunchField('assigned_to') || findLaunchField('assigned');
+    if (assignedEl) assignedEl.value = item.assigned_to || '';
+
+    const dueEl = findLaunchField('due_date') || findLaunchField('due');
+    if (dueEl) dueEl.value = item.due_date || '';
+
+    const docEl = findLaunchField('doc_url') || findLaunchField('doc');
+    if (docEl) docEl.value = item.doc_url || '';
+
+    const notesEl = findLaunchField('notes');
+    if (notesEl) notesEl.value = item.notes || '';
+
+    const sortEl = findLaunchField('sort_order') || findLaunchField('sort');
+    if (sortEl) sortEl.value = item.sort_order ?? 0;
+
+    if (typeof openModal === 'function') {
+        openModal('launch-item-modal');
+    } else {
+        document.getElementById('launch-item-modal')?.classList.remove('hidden');
+    }
+}
+
+async function handleLaunchFormSubmit(e) {
+    if (e) e.preventDefault();
+    try {
+        const idEl = findLaunchField('id');
+        const id = idEl ? idEl.value.trim() : '';
+
+        const titleEl = findLaunchField('title');
+        const catEl = findLaunchField('category');
+        const statusEl = findLaunchField('status');
+        const assignedEl = findLaunchField('assigned_to') || findLaunchField('assigned');
+        const dueEl = findLaunchField('due_date') || findLaunchField('due');
+        const docEl = findLaunchField('doc_url') || findLaunchField('doc');
+        const notesEl = findLaunchField('notes');
+        const sortEl = findLaunchField('sort_order') || findLaunchField('sort');
+
+        const title = titleEl ? titleEl.value.trim() : '';
+        if (!title) {
+            alert('A megnevezés megadása kötelező!');
+            return;
+        }
+
+        const statusVal = statusEl ? statusEl.value : 'Függőben';
+        const isDone = statusVal === 'Kész';
+        const todayStr = new Date().toISOString().split('T')[0];
+
+        const payload = {
+            title: title,
+            category: catEl ? catEl.value.trim() : '',
+            status: statusVal,
+            is_done: isDone,
+            completed_at: isDone ? todayStr : null,
+            assigned_to: assignedEl && assignedEl.value.trim() ? assignedEl.value.trim() : null,
+            due_date: dueEl && dueEl.value ? dueEl.value : null,
+            doc_url: docEl && docEl.value.trim() ? docEl.value.trim() : null,
+            notes: notesEl && notesEl.value.trim() ? notesEl.value.trim() : null,
+            sort_order: sortEl && sortEl.value !== '' ? parseInt(sortEl.value, 10) : 0
+        };
+
+        let resError = null;
+        if (id) {
+            const { error } = await sb.from('nerox_launch_checklist').update(payload).eq('id', id);
+            resError = error;
+        } else {
+            const { error } = await sb.from('nerox_launch_checklist').insert([payload]);
+            resError = error;
+        }
+
+        if (resError) {
+            console.error('Hiba a checklist tétel mentésekor:', resError);
+            alert('Hiba történt a mentés során: ' + resError.message);
+            return;
+        }
+
+        if (typeof closeModal === 'function') {
+            closeModal('launch-item-modal');
+        } else {
+            document.getElementById('launch-item-modal')?.classList.add('hidden');
+        }
+
+        const form = getLaunchFormElement();
+        if (form) form.reset();
+        if (idEl) idEl.value = '';
+
+        await loadLaunchChecklist();
+    } catch (err) {
+        console.error('Váratlan hiba a checklist form mentésekor:', err);
+    }
+}
+
+function initLaunchChecklistListeners() {
+    const catFilter = document.getElementById('launch-filter-category');
+    if (catFilter && !catFilter.dataset.bound) {
+        catFilter.dataset.bound = 'true';
+        catFilter.addEventListener('change', renderLaunchChecklist);
+    }
+
+    const statusFilter = document.getElementById('launch-filter-status');
+    if (statusFilter && !statusFilter.dataset.bound) {
+        statusFilter.dataset.bound = 'true';
+        statusFilter.addEventListener('change', renderLaunchChecklist);
+    }
+
+    const addBtn = document.getElementById('btn-add-launch-item');
+    if (addBtn && !addBtn.dataset.bound) {
+        addBtn.dataset.bound = 'true';
+        addBtn.addEventListener('click', openNewLaunchItemModal);
+    }
+
+    const form = getLaunchFormElement();
+    if (form && !form.dataset.bound) {
+        form.dataset.bound = 'true';
+        form.addEventListener('submit', handleLaunchFormSubmit);
+    }
+
+    const launchTabBtn = document.getElementById('tab-launch');
+    if (launchTabBtn && !launchTabBtn.dataset.bound) {
+        launchTabBtn.dataset.bound = 'true';
+        launchTabBtn.addEventListener('click', () => {
+            loadLaunchChecklist();
+        });
+    }
+}
+
+// Globális elérés biztosítása
+window.loadLaunchChecklist = loadLaunchChecklist;
+window.toggleLaunchItemDone = toggleLaunchItemDone;
+window.editLaunchItem = editLaunchItem;
+window.openNewLaunchItemModal = openNewLaunchItemModal;
+window.renderLaunchChecklist = renderLaunchChecklist;
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initLaunchChecklistListeners);
+} else {
+    initLaunchChecklistListeners();
+}
+setTimeout(initLaunchChecklistListeners, 600);
 
 // === GÖRDÜLŐ ÉVES BEVÉTEL / ÁFA-KERET FIGYELŐ (FISCUS) ===
 async function updateAfaProgress(financesData) {
