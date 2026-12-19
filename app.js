@@ -1392,7 +1392,7 @@ async function sendToYarvisVoice(commandText) {
             throw new Error(`HTTP hiba: ${response.status}`);
         }
 
-        const data = await response.();
+        const data = await response.json();
         const replyText = data.reply || data.response || data.message || 'Parancs végrehajtva.';
 
         updateVoiceUI('speaking');
