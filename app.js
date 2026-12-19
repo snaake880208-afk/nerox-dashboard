@@ -1255,7 +1255,7 @@ setTimeout(initTravelCalculator, 500);
 // === YARVIS ÉBRESZTŐSZAVAS HANGFIGYELŐ & BESZÉDFELISMERÉS (VOICE AI) ===
 // ==========================================================================
 const YARVIS_VOICE_API = 'https://yarvis-1mvz.onrender.com/api/voice';
-const YARVIS_WAKE_WORDS = ['yarvis', 'jarvis', 'járvis', 'yárvis', 'dzsárvis', 'džárvis', 'jarviz', 'charlvis', 'charlize', 'csárvis', 'csárlvis', 'dzsárviz', 'járviz', 'járbis', 'yárbis'];
+const YARVIS_WAKE_WORDS = ['yarvis', 'jarvis', 'járvis', 'yárvis', 'dzsárvis', 'džárvis', 'jarviz', 'charlvis', 'zi charlvis', 'ziervice', 'charlize', 'zi charlize', 'csárvis', 'csárlvis', 'dzsárviz', 'járviz', 'járbis', 'yárbis'];
 
 let yarvisRecognition = null;
 let isVoiceActive = false;
