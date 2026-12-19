@@ -1508,6 +1508,14 @@ function startVoiceRecognition() {
 }
 
 function toggleYarvisVoice() {
+    if (!isVoiceActive && 'speechSynthesis' in window) {
+        try {
+            window.speechSynthesis.resume();
+            const silentUtterance = new SpeechSynthesisUtterance('');
+            silentUtterance.volume = 0;
+            window.speechSynthesis.speak(silentUtterance);
+        } catch (e) {}
+    }
     if (isVoiceActive) {
         isVoiceActive = false;
         isAwaitingCommand = false;
