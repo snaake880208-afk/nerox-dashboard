@@ -434,63 +434,77 @@
 
     // Felolvasás magyar hangon
    
-      let availableVoices = [];
-    if ('speechSynthesis' in window) {
-      const loadVoices = () => {
-        availableVoices = window.speechSynthesis.getVoices();
-      };
-      loadVoices();
-      window.speechSynthesis.onvoiceschanged = loadVoices;
-    }
+     let currentAudio = null;
 
-    function pickBestHuVoice() {
-      const huVoices = availableVoices.filter(v => v.lang.toLowerCase().startsWith('hu'));
-      if (!huVoices.length) return null;
-      return (
-        huVoices.find(v => /natural|neural|online/i.test(v.name)) ||
-        huVoices.find(v => /google/i.test(v.name)) ||
-        huVoices[0]
-      );
-    }
-
-    function speakReply(text) {
-      if (!('speechSynthesis' in window)) {
-        setStatus('standby');
-        return;
+    async function speakReply(text) {
+      if (currentAudio) {
+        currentAudio.pause();
+        currentAudio = null;
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
       }
 
-      window.speechSynthesis.cancel();
       setStatus('speaking');
       feedLabel.textContent = 'Yarvis válasza:';
       feedText.textContent = text;
 
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'hu-HU';
-      utterance.rate = 0.98;
-      utterance.pitch = 1.0;
+      try {
+        const res = await fetch('https://yarvis-1mvz.onrender.com/api/tts', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            text: text,
+            voice: 'hu-HU-TamasNeural'
+          })
+        });
 
-      // Legjobb elérhető magyar hang kiválasztása
-      const huVoice = pickBestHuVoice();
-      if (huVoice) {
-        utterance.voice = huVoice;
+        if (!res.ok) {
+          throw new Error('TTS hiba: ' + res.status);
+        }
+
+        const audioBlob = await res.blob();
+        const audioUrl = URL.createObjectURL(audioBlob);
+        const audio = new Audio(audioUrl);
+        currentAudio = audio;
+
+        audio.onended = () => {
+          URL.revokeObjectURL(audioUrl);
+          currentAudio = null;
+          if (isRunning) {
+            setStatus('standby');
+          }
+        };
+
+        audio.onerror = () => {
+          URL.revokeObjectURL(audioUrl);
+          currentAudio = null;
+          if (isRunning) {
+            setStatus('standby');
+          }
+        };
+
+        await audio.play();
+      } catch (err) {
+        console.warn('Edge-TTS fallback böngészős hangra:', err);
+        if (!('speechSynthesis' in window)) {
+          if (isRunning) setStatus('standby');
+          return;
+        }
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'hu-HU';
+        utterance.rate = 0.98;
+        utterance.onend = () => {
+          if (isRunning) setStatus('standby');
+        };
+        utterance.onerror = () => {
+          if (isRunning) setStatus('standby');
+        };
+        window.speechSynthesis.speak(utterance);
       }
-
-      utterance.onend = () => {
-        if (isRunning) {
-          setStatus('standby');
-        }
-      };
-
-      utterance.onerror = (e) => {
-        console.error('SpeechSynthesis hiba:', e);
-        if (isRunning) {
-          setStatus('standby');
-        }
-      }; //
-
-      window.speechSynthesis.speak(utterance);
     }
-    // Yarvis API hívás
     // Yarvis API hívás
     async function sendToYarvis(query) {
       setStatus('thinking');
