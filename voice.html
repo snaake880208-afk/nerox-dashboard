@@ -434,6 +434,26 @@
 
     // Felolvasás magyar hangon
     function speakReply(text) {
+      let availableVoices = [];
+    if ('speechSynthesis' in window) {
+      const loadVoices = () => {
+        availableVoices = window.speechSynthesis.getVoices();
+      };
+      loadVoices();
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
+
+    function pickBestHuVoice() {
+      const huVoices = availableVoices.filter(v => v.lang.toLowerCase().startsWith('hu'));
+      if (!huVoices.length) return null;
+      return (
+        huVoices.find(v => /natural|neural|online/i.test(v.name)) ||
+        huVoices.find(v => /google/i.test(v.name)) ||
+        huVoices[0]
+      );
+    }
+
+    function speakReply(text) {
       if (!('speechSynthesis' in window)) {
         setStatus('standby');
         return;
@@ -446,12 +466,11 @@
 
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'hu-HU';
-      utterance.rate = 1.05;
+      utterance.rate = 0.98;
       utterance.pitch = 1.0;
 
-      // Ha elérhető magyar hang, válasszuk ki
-      const voices = window.speechSynthesis.getVoices();
-      const huVoice = voices.find(v => v.lang.startsWith('hu'));
+      // Legjobb elérhető magyar hang kiválasztása
+      const huVoice = pickBestHuVoice();
       if (huVoice) {
         utterance.voice = huVoice;
       }
@@ -471,7 +490,6 @@
 
       window.speechSynthesis.speak(utterance);
     }
-
     // Yarvis API hívás
     // Yarvis API hívás
     async function sendToYarvis(query) {
