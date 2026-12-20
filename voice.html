@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Yarvis HUD</title>
+  <style>
+    :root {
+      --bg-color: #060913;
+      --hud-off: #475569;
+      --hud-standby: #06b6d4;
+      --hud-active: #10b981;
+      --hud-thinking: #f59e0b;
+      --hud-speaking: #3b82f6;
+      --text-dim: #94a3b8;
+      --text-light: #f8fafc;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-light);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      position: relative;
+    }
+
+    /* Háttér HUD rács */
+    .hud-grid {
+      position: absolute;
+      inset: 0;
+      background-image: 
+        radial-gradient(circle at center, rgba(6, 182, 212, 0.08) 0%, transparent 70%),
+        linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 40px 40px, 40px 40px;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Fejléc */
+    header {
+      width: 100%;
+      padding: 24px 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+    }
+
+    .time-container {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .time-text {
+      font-size: 2.2rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: #e2e8f0;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 0 12px rgba(226, 232, 240, 0.4);
+    }
+
+    .date-text {
+      font-size: 0.9rem;
+      color: var(--text-dim);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-top: 2px;
+    }
+
+    .dashboard-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 20px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 9999px;
+      color: var(--text-light);
+      text-decoration: none;
+      font-size: 0.95rem;
+      font-weight: 500;
+      letter-spacing: 0.5px;
+      backdrop-filter: blur(8px);
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .dashboard-link:hover, .dashboard-link:active {
+      background: rgba(30, 41, 59, 0.9);
+      border-color: var(--hud-standby);
+      box-shadow: 0 0 16px rgba(6, 182, 212, 0.3);
+      transform: translateY(-1px);
+    }
+
+    /* Középső HUB szekció */
+    .hud-main {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      cursor: pointer;
+    }
+
+    .circle-container {
+      position: relative;
+      width: 240px;
+      height: 240px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .hud-circle {
+      width: 170px;
+      height: 170px;
+      border-radius: 50%;
+      background: #0f172a;
+      border: 3px solid var(--hud-off);
+      box-shadow: 0 0 20px rgba(71, 85, 105, 0.3);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s ease;
+    }
+
+    .hud-circle-ring {
+      position: absolute;
+      inset: -12px;
+      border-radius: 50%;
+      border: 2px dashed rgba(255, 255, 255, 0.15);
+      pointer-events: none;
+    }
+
+    /* Státusz specifikus kör animációk */
+    .circle-container.status-off .hud-circle {
+      border-color: var(--hud-off);
+      box-shadow: 0 0 15px rgba(71, 85, 105, 0.3);
+    }
+
+    .circle-container.status-standby .hud-circle {
+      border-color: var(--hud-standby);
+      box-shadow: 0 0 35px rgba(6, 182, 212, 0.5), inset 0 0 20px rgba(6, 182, 212, 0.2);
+      animation: pulse-turquoise 2.4s infinite ease-in-out;
+    }
+
+    .circle-container.status-active .hud-circle {
+      border-color: var(--hud-active);
+      box-shadow: 0 0 45px rgba(16, 185, 129, 0.7), inset 0 0 25px rgba(16, 185, 129, 0.3);
+      transform: scale(1.05);
+    }
+
+    .circle-container.status-thinking .hud-circle {
+      border-color: var(--hud-thinking);
+      box-shadow: 0 0 40px rgba(245, 158, 11, 0.6);
+    }
+
+    .circle-container.status-thinking .hud-circle-ring {
+      border: 3px dashed var(--hud-thinking);
+      animation: rotate-ring 1.8s linear infinite;
+    }
+
+    .circle-container.status-speaking .hud-circle {
+      border-color: var(--hud-speaking);
+      box-shadow: 0 0 45px rgba(59, 130, 246, 0.65), inset 0 0 20px rgba(59, 130, 246, 0.25);
+    }
+
+    @keyframes pulse-turquoise {
+      0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 0 25px rgba(6, 182, 212, 0.35);
+      }
+      50% {
+        transform: scale(1.04);
+        box-shadow: 0 0 45px rgba(6, 182, 212, 0.65);
+      }
+    }
+
+    @keyframes rotate-ring {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    /* Hanghullám animáció speaking állapothoz */
+    .wave-bars {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 48px;
+    }
+
+    .status-speaking .wave-bars {
+      display: flex;
+    }
+
+    .wave-bar {
+      width: 5px;
+      height: 14px;
+      background-color: var(--hud-speaking);
+      border-radius: 4px;
+      box-shadow: 0 0 10px var(--hud-speaking);
+      animation: soundwave 1s ease-in-out infinite alternate;
+    }
+
+    .wave-bar:nth-child(1) { animation-delay: 0.1s; }
+    .wave-bar:nth-child(2) { animation-delay: 0.3s; }
+    .wave-bar:nth-child(3) { animation-delay: 0.5s; }
+    .wave-bar:nth-child(4) { animation-delay: 0.2s; }
+    .wave-bar:nth-child(5) { animation-delay: 0.4s; }
+
+    @keyframes soundwave {
+      0% { height: 10px; }
+      100% { height: 42px; }
+    }
+
+    .center-label {
+      font-size: 0.95rem;
+      font-weight: 600;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: #94a3b8;
+    }
+
+    .status-speaking .center-label {
+      display: none;
+    }
+
+    .status-text {
+      margin-top: 28px;
+      font-size: 1.15rem;
+      letter-spacing: 1px;
+      color: var(--text-light);
+      font-weight: 500;
+      text-align: center;
+      min-height: 28px;
+    }
+
+    .sub-hint {
+      margin-top: 6px;
+      font-size: 0.85rem;
+      color: var(--text-dim);
+      letter-spacing: 0.5px;
+    }
+
+    /* Alsó infó panel / felirat */
+    .transcript-box {
+      z-index: 10;
+      width: 90%;
+      max-width: 680px;
+      padding: 18px 24px;
+      margin-bottom: 28px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      backdrop-filter: blur(10px);
+      min-height: 64px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+    }
+
+    .transcript-label {
+      font-size: 0.75rem;
+      color: var(--text-dim);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .transcript-text {
+      font-size: 1.05rem;
+      color: #cbd5e1;
+      font-style: italic;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud-grid"></div>
+
+  <header>
+    <div class="time-container">
+      <div class="time-text" id="hudTime">00:00:00</div>
+      <div class="date-text" id="hudDate">----</div>
+    </div>
+    <a href="./index.html" class="dashboard-link">
+      <span>◀ Dashboard</span>
+    </a>
+  </header>
+
+  <main class="hud-main" id="hudButton">
+    <div class="circle-container status-off" id="circleContainer">
+      <div class="hud-circle-ring"></div>
+      <div class="hud-circle">
+        <span class="center-label" id="circleLabel">KIKAPCSOLVA</span>
+        <div class="wave-bars">
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+        </div>
+      </div>
+    </div>
+    <div class="status-text" id="statusText">Érintsd meg a kört az indításhoz</div>
+    <div class="sub-hint" id="subHint">Készenlétben mondd: "Yarvis..."</div>
+  </main>
+
+  <div class="transcript-box">
+    <div class="transcript-label" id="feedLabel">Konzol</div>
+    <div class="transcript-text" id="feedText">Rendszer offline. Érintsd meg a HUD kört.</div>
+  </div>
+
+  <script>
+    // Óra és dátum frissítés
+    function updateClock() {
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('hu-HU', { hour12: false });
+      const dateStr = now.toLocaleDateString('hu-HU', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        weekday: 'short'
+      });
+      document.getElementById('hudTime').textContent = timeStr;
+      document.getElementById('hudDate').textContent = dateStr;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // HUD elemek és állapotok
+    const circleContainer = document.getElementById('circleContainer');
+    const circleLabel = document.getElementById('circleLabel');
+    const statusText = document.getElementById('statusText');
+    const subHint = document.getElementById('subHint');
+    const feedLabel = document.getElementById('feedLabel');
+    const feedText = document.getElementById('feedText');
+    const hudButton = document.getElementById('hudButton');
+
+    // Állapotok: 'off' | 'standby' | 'active' | 'thinking' | 'speaking'
+    let currentStatus = 'off';
+    let isRunning = false;
+    let recognition = null;
+    let wakeLock = null;
+
+    // Ébresztőszavak
+    const WAKE_WORDS = [
+      'yarvis', 'jarvis', 'járvis', 'yárvis', 'dzsárvis', 'jarviz',
+      'charlvis', 'zi charlvis', 'ziervice', 'charlize', 'zi charlize',
+      'csárvis', 'csárlvis'
+    ];
+
+    function setStatus(status, labelOverride = null, messageOverride = null) {
+      currentStatus = status;
+      circleContainer.className = `circle-container status-${status}`;
+
+      switch (status) {
+        case 'off':
+          circleLabel.textContent = labelOverride || 'OFF';
+          statusText.textContent = messageOverride || 'Érintsd meg a kört az indításhoz';
+          subHint.textContent = 'Koppints a mikrofon és Wake Lock aktiválásához';
+          break;
+        case 'standby':
+          circleLabel.textContent = labelOverride || 'STANDBY';
+          statusText.textContent = messageOverride || 'Figyelek az ébresztőszóra...';
+          subHint.textContent = 'Mondd: "Yarvis" vagy a kérdésed közvetlenül utána';
+          break;
+        case 'active':
+          circleLabel.textContent = labelOverride || 'HALLGATOM';
+          statusText.textContent = messageOverride || 'Parancsra várva...';
+          subHint.textContent = 'Mondd a feladatot vagy a kérdést!';
+          break;
+        case 'thinking':
+          circleLabel.textContent = labelOverride || 'GONDOLKODIK';
+          statusText.textContent = messageOverride || 'Yarvis feldolgozza...';
+          subHint.textContent = 'Kapcsolat a felhővel folyamatban';
+          break;
+        case 'speaking':
+          circleLabel.textContent = '';
+          statusText.textContent = messageOverride || 'Válasz felolvasása...';
+          subHint.textContent = 'Beszéd folyamatban';
+          break;
+      }
+    }
+
+    // Wake Lock kezelése
+    async function requestWakeLock() {
+      if ('wakeLock' in navigator) {
+        try {
+          wakeLock = await navigator.wakeLock.request('screen');
+          wakeLock.addEventListener('release', () => {
+            wakeLock = null;
+          });
+        } catch (err) {
+          console.warn('Wake Lock hiba:', err);
+        }
+      }
+    }
+
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState === 'visible' && isRunning && !wakeLock) {
+        await requestWakeLock();
+      }
+    });
+
+    // Mobil SpeechSynthesis engedélyezése
+    function unlockSpeech() {
+      if ('speechSynthesis' in window) {
+        const utterance = new SpeechSynthesisUtterance('');
+        utterance.volume = 0;
+        window.speechSynthesis.speak(utterance);
+      }
+    }
+
+    // Felolvasás magyar hangon
+    function speakReply(text) {
+      if (!('speechSynthesis' in window)) {
+        setStatus('standby');
+        return;
+      }
+
+      window.speechSynthesis.cancel();
+      setStatus('speaking');
+      feedLabel.textContent = 'Yarvis válasza:';
+      feedText.textContent = text;
+
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'hu-HU';
+      utterance.rate = 1.05;
+      utterance.pitch = 1.0;
+
+      // Ha elérhető magyar hang, válasszuk ki
+      const voices = window.speechSynthesis.getVoices();
+      const huVoice = voices.find(v => v.lang.startsWith('hu'));
+      if (huVoice) {
+        utterance.voice = huVoice;
+      }
+
+      utterance.onend = () => {
+        if (isRunning) {
+          setStatus('standby');
+        }
+      };
+
+      utterance.onerror = (e) => {
+        console.error('SpeechSynthesis hiba:', e);
+        if (isRunning) {
+          setStatus('standby');
+        }
+      };
+
+      window.speechSynthesis.speak(utterance);
+    }
+
+    // Yarvis API hívás
+    async function sendToYarvis(query) {
+      setStatus('thinking');
+      feedLabel.textContent = 'Küldés:';
+      feedText.textContent = query;
+
+      try {
+        const res = await fetch('https://yarvis-1mvz.onrender.com/api/voice', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/'
+          },
+          body: JSON.stringify({
+            text: query,
+            user: 'Tablet HUD'
+          })
+        });
+
+        if (!res.ok) {
+          throw new Error('API hiba: ' + res.status);
+        }
+
+        const data = await res.();
+        const reply = data.reply || data.message || 'Rendben van.';
+        speakReply(reply);
+      } catch (err) {
+        console.error('API hívási hiba:', err);
+        feedLabel.textContent = 'Hiba történt:';
+        feedText.textContent = 'Nem sikerült elérni a Yarvis szervert: ' + err.message;
+        speakReply('Elnézést, hiba történt a Yarvis szerverrel való kapcsolat során.');
+      }
+    }
+
+    // Ébresztőszó keresése és parancs leválasztása
+    function extractCommand(phrase) {
+      const lower = phrase.toLowerCase().trim();
+      for (const word of WAKE_WORDS) {
+        const idx = lower.indexOf(word);
+        if (idx !== -1) {
+          const after = lower.slice(idx + word.length).replace(/^[\s,.:;!?-]+/, '').trim();
+          return { matched: true, command: after };
+        }
+      }
+      return { matched: false, command: '' };
+    }
+
+    // Beszédfelismerés inicializálása
+    function setupRecognition() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        alert('A böngésződ nem támogatja a Web Speech API-t!');
+        return null;
+      }
+
+      const rec = new SpeechRec();
+      rec.lang = 'hu-HU';
+      rec.continuous = true;
+      rec.interimResults = false;
+
+      rec.onresult = (event) => {
+        const lastIndex = event.results.length - 1;
+        const transcript = event.results[lastIndex][0].transcript.trim();
+        if (!transcript) return;
+
+        feedLabel.textContent = 'Felismerve:';
+        feedText.textContent = transcript;
+
+        if (currentStatus === 'standby') {
+          const { matched, command } = extractCommand(transcript);
+          if (matched) {
+            if (command.length > 2) {
+              // Azonnali parancs az ébresztőszó után pl. "Yarvis mennyi az idő"
+              sendToYarvis(command);
+            } else {
+              // Csak az ébresztőszó hangzott el
+              setStatus('active');
+              feedLabel.textContent = 'Ébren:';
+              feedText.textContent = 'Yarvis aktív. Hallgatja a parancsot...';
+            }
+          }
+        } else if (currentStatus === 'active') {
+          // Már aktív állapotban jött a parancs
+          const { matched, command } = extractCommand(transcript);
+          const finalQuery = matched && command ? command : transcript;
+          sendToYarvis(finalQuery);
+        }
+      };
+
+      rec.onerror = (event) => {
+        // no-speech hiba normális, figyelmen kívül hagyjuk
+        if (event.error === 'no-speech') return;
+        console.warn('SpeechRecognition hiba:', event.error);
+        if (event.error === 'not-allowed') {
+          isRunning = false;
+          setStatus('off', 'HIBA', 'Mikrofon hozzáférés megtagadva!');
+        }
+      };
+
+      rec.onend = () => {
+        // Ha fut a rendszer, azonnal indítsuk újra
+        if (isRunning) {
+          try {
+            rec.start();
+          } catch (e) {
+            setTimeout(() => { if (isRunning) rec.start(); }, 300);
+          }
+        }
+      };
+
+      return rec;
+    }
+
+    // HUD be/kikapcsolás
+    hudButton.addEventListener('click', async () => {
+      unlockSpeech();
+
+      if (!isRunning) {
+        isRunning = true;
+        await requestWakeLock();
+
+        if (!recognition) {
+          recognition = setupRecognition();
+        }
+
+        if (recognition) {
+          try {
+            recognition.start();
+          } catch (e) {
+            // ha már futna
+          }
+        }
+
+        setStatus('standby');
+        feedLabel.textContent = 'Készenlét';
+        feedText.textContent = 'Yarvis készenlétben áll. Mondd: "Yarvis!"';
+      } else {
+        if (currentStatus === 'active') {
+          // Ha épp aktív állapotban kattintunk rá, visszaléphetünk standby-ba
+          setStatus('standby');
+        } else if (currentStatus === 'speaking') {
+          window.speechSynthesis.cancel();
+          setStatus('standby');
+        } else {
+          // Második érintésre kikapcsolható
+          isRunning = false;
+          if (recognition) {
+            recognition.stop();
+          }
+          if (wakeLock) {
+            try { await wakeLock.release(); } catch (e) {} wakeLock = null;
+          }
+          window.speechSynthesis.cancel();
+          setStatus('off');
+          feedLabel.textContent = 'Konzol';
+          feedText.textContent = 'HUD leállítva.';
+        }
+      }
+    });
+  </script>
+</body>
+</html>
