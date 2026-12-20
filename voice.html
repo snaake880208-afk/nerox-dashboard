@@ -17,12 +17,12 @@
     }
 
     * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-      user-select: none;
-      -webkit-user-select: none;
-    }
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
 
     body {
       background-color: var(--bg-color);
@@ -473,6 +473,7 @@
     }
 
     // Yarvis API hívás
+    // Yarvis API hívás
     async function sendToYarvis(query) {
       setStatus('thinking');
       feedLabel.textContent = 'Küldés:';
@@ -482,7 +483,7 @@
         const res = await fetch('https://yarvis-1mvz.onrender.com/api/voice', {
           method: 'POST',
           headers: {
-            'Content-Type': 'application/'
+            'Content-Type': 'application/json'
           },
           body: JSON.stringify({
             text: query,
@@ -494,7 +495,7 @@
           throw new Error('API hiba: ' + res.status);
         }
 
-        const data = await res.();
+        const data = await res.json();
         const reply = data.reply || data.message || 'Rendben van.';
         speakReply(reply);
       } catch (err) {
@@ -504,7 +505,6 @@
         speakReply('Elnézést, hiba történt a Yarvis szerverrel való kapcsolat során.');
       }
     }
-
     // Ébresztőszó keresése és parancs leválasztása
     function extractCommand(phrase) {
       const lower = phrase.toLowerCase().trim();
