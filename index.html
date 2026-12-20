@@ -228,11 +228,63 @@
 
                 <!-- MUNKÁK TAB -->
                 <div id="section-projects" class="tab-section hidden space-y-4">
-                    <div class="flex justify-between items-center">
+                    <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
                         <h2 class="text-lg font-bold">Munkák és Projektek kezelése</h2>
-                        <button onclick="openModal('project-modal')" class="px-3 py-1.5 bg-teal-600 rounded-lg text-sm font-medium">+ Új munka</button>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <div class="relative">
+                                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-500 text-xs"></i>
+                                <input type="text" id="project-search-input" oninput="filterProjectsList()" placeholder="Keresés ügyfél, cím, munka..." class="pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-teal-500">
+                            </div>
+                            <select id="project-status-filter" onchange="filterProjectsList()" class="bg-slate-900 border border-slate-700 text-slate-300 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-teal-500">
+                                <option value="all">Minden státusz</option>
+                                <option value="Érdeklődés">Érdeklődés</option>
+                                <option value="Árajánlat kiküldve">Árajánlat kiküldve</option>
+                                <option value="Ütemezve">Ütemezve</option>
+                                <option value="Folyamatban">Folyamatban</option>
+                                <option value="Kész / Számlázandó">Kész / Számlázandó</option>
+                            </select>
+                            <button onclick="openModal('project-modal')" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white rounded-lg text-xs md:text-sm font-medium transition whitespace-nowrap">+ Új munka</button>
+                        </div>
                     </div>
                     <div id="full-projects-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                    <script>
+                    function filterProjectsList() {
+                        const query = (document.getElementById('project-search-input')?.value || '').toLowerCase().trim();
+                        const statusFilter = document.getElementById('project-status-filter')?.value || 'all';
+                        const container = document.getElementById('full-projects-list');
+                        if (!container) return;
+                        const cards = Array.from(container.children);
+                        let visibleCount = 0;
+
+                        cards.forEach(card => {
+                            if (card.id === 'no-projects-filtered-msg') return;
+                            const text = (card.textContent || '').toLowerCase();
+                            const matchesQuery = !query || text.includes(query);
+                            const matchesStatus = statusFilter === 'all' || text.includes(statusFilter.toLowerCase());
+
+                            if (matchesQuery && matchesStatus) {
+                                card.style.display = '';
+                                visibleCount++;
+                            } else {
+                                card.style.display = 'none';
+                            }
+                        });
+
+                        let noMsg = document.getElementById('no-projects-filtered-msg');
+                        if (visibleCount === 0 && cards.length > 0) {
+                            if (!noMsg) {
+                                noMsg = document.createElement('div');
+                                noMsg.id = 'no-projects-filtered-msg';
+                                noMsg.className = 'col-span-full py-8 text-center text-slate-500 text-sm';
+                                noMsg.innerHTML = '<i class="fa-solid fa-filter-circle-xmark mr-2 text-slate-600 text-lg"></i>Nincs a keresési feltételeknek megfelelő munka.';
+                                container.appendChild(noMsg);
+                            }
+                            noMsg.style.display = '';
+                        } else if (noMsg) {
+                            noMsg.style.display = 'none';
+                        }
+                    }
+                    </script>
                 </div>
 
                 <!-- PÉNZÜGY TAB -->
