@@ -644,6 +644,7 @@
           // Ha épp aktív állapotban kattintunk rá, visszaléphetünk standby-ba
           setStatus('standby');
         } else if (currentStatus === 'speaking') {
+          if (currentAudio) { currentAudio.pause(); currentAudio = null; }
           window.speechSynthesis.cancel();
           setStatus('standby');
         } else {
