@@ -334,19 +334,28 @@
   <script>
     // Óra és dátum frissítés
     function updateClock() {
-      const now = new Date();
-      const timeStr = now.toLocaleTimeString('hu-HU', { hour12: false });
-      const dateStr = now.toLocaleDateString('hu-HU', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        weekday: 'short'
-      });
-      document.getElementById('hudTime').textContent = timeStr;
-      document.getElementById('hudDate').textContent = dateStr;
+      try {
+        const now = new Date();
+        const pad = (n) => (n < 10 ? '0' + n : String(n));
+        const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+        const days = ['vas.', 'hét.', 'kedd', 'sze.', 'csüt.', 'pén.', 'szo.'];
+        const months = ['jan.', 'febr.', 'márc.', 'ápr.', 'máj.', 'jún.', 'júl.', 'aug.', 'szept.', 'okt.', 'nov.', 'dec.'];
+        const dateStr = `${now.getFullYear()}. ${months[now.getMonth()]} ${now.getDate()}., ${days[now.getDay()]}`;
+
+        const hudTime = document.getElementById('hudTime');
+        const hudDate = document.getElementById('hudDate');
+        if (hudTime) hudTime.textContent = timeStr;
+        if (hudDate) hudDate.textContent = dateStr;
+      } catch (err) {
+        console.error('Óra frissítési hiba:', err);
+      }
     }
     setInterval(updateClock, 1000);
-    updateClock();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', updateClock);
+    } else {
+      updateClock();
+    }
 
     // HUD elemek és állapotok
     const circleContainer = document.getElementById('circleContainer');
