@@ -11,14 +11,26 @@ let deferredPrompt;
 window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
-    document.getElementById('install-btn')?.classList.remove('hidden');
 });
-document.getElementById('install-btn')?.addEventListener('click', async () => {
+
+window.installNeroxApp = async () => {
     if (deferredPrompt) {
         deferredPrompt.prompt();
-        deferredPrompt = null;
+        try {
+            const choiceResult = await deferredPrompt.userChoice;
+            if (choiceResult && choiceResult.outcome === 'accepted') {
+                deferredPrompt = null;
+            }
+        } catch (err) {
+            deferredPrompt = null;
+        }
+    } else {
+        alert("A telepítéshez kattints a böngésző menüjére (⋮), majd válaszd az 'Alkalmazás telepítése' vagy 'Hozzáadás a kezdőképernyőhöz' lehetőséget.");
     }
-});
+};
+
+document.getElementById('install-btn')?.addEventListener('click', () => window.installNeroxApp());
+document.getElementById('btn-install-app')?.addEventListener('click', () => window.installNeroxApp());
 
 // Autentikáció
 async function checkAuth() {
