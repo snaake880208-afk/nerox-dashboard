@@ -343,6 +343,159 @@ function renderFlightLogs(logs) {
 
     const allTasks = tasksRes?.data || [];
     if (typeof renderProjects === 'function') { renderProjects(projectsRes.data || []); }
+
+// === MUNKÁK ÉS PROJEKTEK GYORS STÁTUSZLÉPTETÉSE ÉS MEGJELENÍTÉSE ===
+const PROJECT_STATUS_ORDER = ['Érdeklődés', 'Árajánlat kiküldve', 'Ütemezve', 'Folyamatban', 'Kész / Számlázandó', 'Lezárva'];
+
+window.quickAdvanceProjectStatus = async function(projectId, currentStatus) {
+    const currentIndex = PROJECT_STATUS_ORDER.indexOf(currentStatus);
+    const nextStatus = currentIndex >= 0 && currentIndex < PROJECT_STATUS_ORDER.length - 1 
+        ? PROJECT_STATUS_ORDER[currentIndex + 1] 
+        : PROJECT_STATUS_ORDER[0];
+
+    if (!confirm(`Biztosan módosítani szeretnéd a munka státuszát?\n${currentStatus} ➔ ${nextStatus}`)) {
+        return;
+    }
+
+    try {
+        const { error } = await sb
+            .from('nerox_projects')
+            .update({ status: nextStatus, updated_at: new Date().toISOString() })
+            .eq('id', projectId);
+
+        if (error) {
+            alert('Hiba a státusz frissítésekor: ' + error.message);
+            return;
+        }
+
+        await sb.from('nerox_ai_logs').insert([{
+            agent_name: 'Redqueen',
+            log_type: 'info',
+            message: `Munka státusza léptetve: ${currentStatus} ➔ ${nextStatus}`,
+            is_resolved: true
+        }]).catch(() => {});
+
+        loadAllData();
+    } catch (e) {
+        console.error('Hiba a státusz léptetésekor:', e);
+    }
+};
+
+window.deleteProject = async function(projectId, clientName) {
+    if (!confirm(`Biztosan törölni szeretnéd ezt a munkát?\nÜgyfél: ${clientName}`)) {
+        return;
+    }
+    try {
+        const { error } = await sb.from('nerox_projects').delete().eq('id', projectId);
+        if (error) {
+            alert('Hiba a törlés során: ' + error.message);
+            return;
+        }
+        loadAllData();
+    } catch (e) {
+        console.error('Hiba a munka törlésekor:', e);
+    }
+};
+
+function renderProjects(projects) {
+    const container = document.getElementById('full-projects-list');
+    const overviewContainer = document.getElementById('overview-projects-list');
+    const activeKpi = document.getElementById('kpi-active-projects');
+    const quotesKpi = document.getElementById('kpi-open-quotes');
+
+    const projectList = Array.isArray(projects) ? projects : [];
+
+    const activeList = projectList.filter(p => p.status !== 'Lezárva' && p.status !== 'Kész / Számlázandó');
+    const quotesList = projectList.filter(p => p.status === 'Árajánlat kiküldve' || p.status === 'Érdeklődés');
+
+    if (activeKpi) activeKpi.textContent = `${activeList.length} db`;
+    if (quotesKpi) quotesKpi.textContent = `${quotesList.length} függő ajánlat`;
+
+    if (overviewContainer) {
+        if (projectList.length === 0) {
+            overviewContainer.innerHTML = '<p class="text-slate-500 text-sm">Még nincs felvett munka.</p>';
+        } else {
+            overviewContainer.innerHTML = projectList.slice(0, 5).map(p => {
+                const dateStr = p.created_at ? new Date(p.created_at).toLocaleDateString('hu-HU') : '-';
+                const priceStr = p.estimated_price ? `${Number(p.estimated_price).toLocaleString('hu-HU')} Ft` : 'Egyeztetés alatt';
+                return `
+                    <div class="p-2.5 bg-slate-900/80 border border-slate-800 rounded-lg flex items-center justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-bold text-white text-sm">${p.client_name || 'Névtelen'}</span>
+                                <span class="text-xs px-2 py-0.5 rounded bg-teal-950/60 text-teal-300 border border-teal-500/40">${p.service_type || 'Szolgáltatás'}</span>
+                                <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">${p.status || 'Érdeklődés'}</span>
+                            </div>
+                            <div class="text-[11px] text-slate-400 mt-1">${p.address || 'Helyszín nincs megadva'} • ${dateStr}</div>
+                        </div>
+                        <div class="text-right flex-shrink-0">
+                            <span class="text-xs font-bold text-teal-400 font-mono">${priceStr}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+    }
+
+    if (!container) return;
+
+    if (projectList.length === 0) {
+        container.innerHTML = '<p class="text-slate-500 text-sm py-4 col-span-full">Még nincs rögzített munka a rendszerben.</p>';
+        return;
+    }
+
+    container.innerHTML = projectList.map(p => {
+        const dateStr = p.created_at ? new Date(p.created_at).toLocaleDateString('hu-HU') : '-';
+        const priceStr = p.estimated_price ? `${Number(p.estimated_price).toLocaleString('hu-HU')} Ft` : 'Nincs megadva';
+        const areaStr = p.area_sqm ? `${p.area_sqm} m²` : '';
+        const escapedClient = (p.client_name || '').replace(/'/g, "\\'");
+        const escapedStatus = (p.status || 'Érdeklődés').replace(/'/g, "\\'");
+
+        const curIdx = PROJECT_STATUS_ORDER.indexOf(p.status || 'Érdeklődés');
+        const nextStatus = curIdx >= 0 && curIdx < PROJECT_STATUS_ORDER.length - 1 ? PROJECT_STATUS_ORDER[curIdx + 1] : 'Érdeklődés';
+
+        let badgeColor = 'bg-slate-800 text-slate-300 border-slate-700';
+        if (p.status === 'Folyamatban') badgeColor = 'bg-sky-950/80 text-sky-300 border-sky-500/40';
+        else if (p.status === 'Ütemezve') badgeColor = 'bg-indigo-950/80 text-indigo-300 border-indigo-500/40';
+        else if (p.status === 'Árajánlat kiküldve') badgeColor = 'bg-amber-950/80 text-amber-300 border-amber-500/40';
+        else if (p.status === 'Kész / Számlázandó' || p.status === 'Lezárva') badgeColor = 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40';
+
+        return `
+            <div class="glass-card p-4 flex flex-col justify-between gap-3 transition hover:border-slate-700">
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-2">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-bold text-white text-base">${p.client_name || 'Névtelen ügyfél'}</span>
+                            <span class="text-xs px-2 py-0.5 rounded font-semibold border ${badgeColor}">${p.status || 'Érdeklődés'}</span>
+                            ${p.priority && p.priority !== 'Normál' ? `<span class="text-xs px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-500/40">${p.priority}</span>` : ''}
+                        </div>
+                        <button onclick="deleteProject('${p.id}', '${escapedClient}')" class="text-slate-500 hover:text-rose-400 p-1 text-xs transition cursor-pointer" title="Munka törlése">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+
+                    <div class="text-xs text-teal-400 font-medium mb-1">
+                        <i class="fa-solid fa-screwdriver-wrench mr-1"></i>${p.service_type || 'Tisztítás'} ${areaStr ? `(${areaStr})` : ''}
+                    </div>
+
+                    ${p.address ? `<div class="text-xs text-slate-300 mb-1 flex items-center gap-1.5"><i class="fa-solid fa-location-dot text-slate-500"></i>${p.address}</div>` : ''}
+
+                    <div class="flex items-center justify-between text-xs text-slate-400 mt-2 pt-2 border-t border-slate-800">
+                        <span><i class="fa-regular fa-calendar mr-1"></i>${dateStr}</span>
+                        <span class="font-bold text-white font-mono text-sm">${priceStr}</span>
+                    </div>
+                </div>
+
+                <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-2">
+                    <button onclick="quickAdvanceProjectStatus('${p.id}', '${escapedStatus}')" class="flex-1 py-1.5 px-3 rounded-lg bg-teal-600/20 hover:bg-teal-600/40 text-teal-300 border border-teal-500/40 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer" title="Státusz léptetése">
+                        <i class="fa-solid fa-forward-step"></i>
+                        <span>Léptetés ide: <strong>${nextStatus}</strong></span>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
     window.cachedFinances = financesRes.data || [];
     if (typeof renderFinances === 'function') { renderFinances(financesRes.data || []); }
     if (typeof ensureFinanceFilters === 'function') { ensureFinanceFilters(); }
