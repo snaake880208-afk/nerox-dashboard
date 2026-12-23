@@ -478,7 +478,17 @@ function renderProjects(projects) {
                         <i class="fa-solid fa-screwdriver-wrench mr-1"></i>${p.service_type || 'Tisztítás'} ${areaStr ? `(${areaStr})` : ''}
                     </div>
 
-                    ${p.address ? `<div class="text-xs text-slate-300 mb-1 flex items-center gap-1.5"><i class="fa-solid fa-location-dot text-slate-500"></i>${p.address}</div>` : ''}
+                    ${p.address ? `
+                        <div class="text-xs text-slate-300 mb-1 flex items-center justify-between gap-1.5 bg-slate-900/60 p-2 rounded border border-slate-800">
+                            <span class="truncate flex items-center gap-1.5" title="${p.address}">
+                                <i class="fa-solid fa-location-dot text-teal-400 shrink-0"></i>
+                                <span class="truncate">${p.address}</span>
+                            </span>
+                            <a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(p.address)}" target="_blank" rel="noopener noreferrer" class="shrink-0 text-[10px] px-2 py-1 rounded bg-teal-950/70 hover:bg-teal-900 text-teal-300 border border-teal-500/40 flex items-center gap-1 font-medium transition cursor-pointer" title="Útvonaltervezés Google Térképpel">
+                                <i class="fa-solid fa-diamond-turn-right text-teal-400"></i> Útvonal
+                            </a>
+                        </div>
+                    ` : ''}
 
                     <div class="flex items-center justify-between text-xs text-slate-400 mt-2 pt-2 border-t border-slate-800">
                         <span><i class="fa-regular fa-calendar mr-1"></i>${dateStr}</span>
