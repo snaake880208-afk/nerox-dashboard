@@ -501,6 +501,10 @@ function renderProjects(projects) {
                         <i class="fa-solid fa-forward-step"></i>
                         <span>Léptetés ide: <strong>${nextStatus}</strong></span>
                     </button>
+                    <button onclick="copyProjectWorksheet('${p.id}')" class="py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-teal-300 hover:text-white border border-slate-700 text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer" title="Munkalap másolása a brigádnak (WhatsApp / SMS / Vágólap)">
+                        <i class="fa-regular fa-clipboard"></i>
+                        <span>Munkalap</span>
+                    </button>
                 </div>
             </div>
         `;
