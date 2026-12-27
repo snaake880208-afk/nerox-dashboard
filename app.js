@@ -2,7 +2,7 @@
 const SUPABASE_URL = 'https://sgalihaphhgeirzlrszc.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_q1q_4CluyZb-IpwqzZq0hA_jkYfAwcs';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
+const PROJECT_STATUS_ORDER = ['Érdeklődés', 'Árajánlat kiküldve', 'Ütemezve', 'Folyamatban', 'Kész / Számlázandó', 'Lezárva'];
 // PWA Service Worker & Telepítés
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -345,7 +345,6 @@ function renderFlightLogs(logs) {
     if (typeof renderProjects === 'function') { renderProjects(projectsRes.data || []); }
 
 // === MUNKÁK ÉS PROJEKTEK GYORS STÁTUSZLÉPTETÉSE ÉS MEGJELENÍTÉSE ===
-const PROJECT_STATUS_ORDER = ['Érdeklődés', 'Árajánlat kiküldve', 'Ütemezve', 'Folyamatban', 'Kész / Számlázandó', 'Lezárva'];
 
 window.quickAdvanceProjectStatus = async function(projectId, currentStatus) {
     const currentIndex = PROJECT_STATUS_ORDER.indexOf(currentStatus);
