@@ -3,6 +3,77 @@ const SUPABASE_URL = 'https://sgalihaphhgeirzlrszc.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_q1q_4CluyZb-IpwqzZq0hA_jkYfAwcs';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const PROJECT_STATUS_ORDER = ['Érdeklődés', 'Árajánlat kiküldve', 'Ütemezve', 'Folyamatban', 'Kész / Számlázandó', 'Lezárva'];
+
+// Munka státuszának gyors egykattintásos léptetése (előre / hátra)
+window.advanceProjectStatus = async function(projectId, currentStatus) {
+    const idx = PROJECT_STATUS_ORDER.indexOf(currentStatus);
+    if (idx === -1) {
+        alert('Ismeretlen aktuális státusz: ' + currentStatus);
+        return;
+    }
+    if (idx >= PROJECT_STATUS_ORDER.length - 1) {
+        alert('A munka már a legutolsó státuszban van (' + currentStatus + ').');
+        return;
+    }
+    const nextStatus = PROJECT_STATUS_ORDER[idx + 1];
+    if (!confirm(`Biztosan átlépteted a projektet a következő státuszba?\n\n"${currentStatus}" ➔ "${nextStatus}"`)) {
+        return;
+    }
+    try {
+        const { error } = await sb
+            .from('nerox_projects')
+            .update({ status: nextStatus, updated_at: new Date().toISOString() })
+            .eq('id', projectId);
+        if (error) throw error;
+        
+        await sb.from('nerox_ai_logs').insert({
+            agent_name: 'Redqueen',
+            log_type: 'info',
+            message: `Projekt (#${projectId.substring(0, 8)}) státusza sikeresen léptetve: ${nextStatus}`
+        }).catch(() => {});
+
+        if (typeof showToast === 'function') {
+            showToast(`Státusz frissítve: ${nextStatus}`, 'success');
+        } else {
+            alert(`Sikeres státuszváltás: ${nextStatus}`);
+        }
+        if (typeof loadProjects === 'function') loadProjects();
+        if (typeof loadAllData === 'function') loadAllData();
+    } catch (err) {
+        console.error('Hiba a státusz léptetésekor:', err);
+        alert('Nem sikerült módosítani a státuszt: ' + (err.message || err));
+    }
+};
+
+window.revertProjectStatus = async function(projectId, currentStatus) {
+    const idx = PROJECT_STATUS_ORDER.indexOf(currentStatus);
+    if (idx <= 0) {
+        alert('A munka már a kezdeti státuszban van (' + currentStatus + ').');
+        return;
+    }
+    const prevStatus = PROJECT_STATUS_ORDER[idx - 1];
+    if (!confirm(`Biztosan visszalépteted a projektet az előző státuszba?\n\n"${currentStatus}" ➔ "${prevStatus}"`)) {
+        return;
+    }
+    try {
+        const { error } = await sb
+            .from('nerox_projects')
+            .update({ status: prevStatus, updated_at: new Date().toISOString() })
+            .eq('id', projectId);
+        if (error) throw error;
+
+        if (typeof showToast === 'function') {
+            showToast(`Státusz visszaléptetve: ${prevStatus}`, 'info');
+        } else {
+            alert(`Státusz visszaléptetve: ${prevStatus}`);
+        }
+        if (typeof loadProjects === 'function') loadProjects();
+        if (typeof loadAllData === 'function') loadAllData();
+    } catch (err) {
+        console.error('Hiba a státusz visszaléptetésekor:', err);
+        alert('Nem sikerült visszaléptetni a státuszt: ' + (err.message || err));
+    }
+};
 // PWA Service Worker & Telepítés
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
