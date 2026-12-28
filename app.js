@@ -4,6 +4,63 @@ const SUPABASE_ANON_KEY = 'sb_publishable_q1q_4CluyZb-IpwqzZq0hA_jkYfAwcs';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const PROJECT_STATUS_ORDER = ['Érdeklődés', 'Árajánlat kiküldve', 'Ütemezve', 'Folyamatban', 'Kész / Számlázandó', 'Lezárva'];
 
+// === NEROX PROJEKT KERESŐ, PÉNZÜGYI SZŰRŐ ÉS CSV EXPORT FUNKCIÓK ===
+window.filterProjectsByKeyword = function(keyword) {
+    const term = (keyword || '').toLowerCase().trim();
+    const rows = document.querySelectorAll('#projects-table-body tr, #projects-container tr, .project-card, [data-project-id]');
+    rows.forEach(row => {
+        if (row.parentElement?.tagName === 'THEAD') return;
+        const text = row.innerText.toLowerCase();
+        row.style.display = (!term || text.includes(term)) ? '' : 'none';
+    });
+};
+
+window.filterFinancesByType = function(type) {
+    const rows = document.querySelectorAll('#finances-table-body tr, #finances-container tr, [data-finance-id]');
+    rows.forEach(row => {
+        if (row.parentElement?.tagName === 'THEAD') return;
+        const text = row.innerText.toLowerCase();
+        if (!type || type === 'all') {
+            row.style.display = '';
+        } else if (type === 'income') {
+            row.style.display = (text.includes('bevétel') || text.includes('bevetel') || row.classList.contains('text-emerald-400') || row.classList.contains('bg-emerald-950/20')) ? '' : 'none';
+        } else if (type === 'expense') {
+            row.style.display = (text.includes('kiadás') || text.includes('kiadas') || row.classList.contains('text-rose-400') || row.classList.contains('bg-rose-950/20')) ? '' : 'none';
+        }
+    });
+};
+
+window.exportDataToCSV = function(tableId, filename) {
+    const table = document.getElementById(tableId) || document.querySelector(`table[data-export="${tableId}"]`) || document.querySelector(`#${tableId} table`);
+    if (!table) {
+        alert('Nincs elérhető táblázat az exportáláshoz.');
+        return;
+    }
+    const rows = table.querySelectorAll('tr');
+    const csvData = [];
+    rows.forEach(row => {
+        if (row.style.display === 'none') return;
+        const cols = row.querySelectorAll('th, td');
+        const rowArr = [];
+        cols.forEach(col => {
+            let val = col.innerText.replace(/\r?\n|\r/g, ' ').replace(/"/g, '""').trim();
+            rowArr.push(`"${val}"`);
+        });
+        if (rowArr.length > 0) csvData.push(rowArr.join(';'));
+    });
+    if (!csvData.length) {
+        alert('Nincs exportálható adat a megadott táblában.');
+        return;
+    }
+    const blob = new Blob(["\uFEFF" + csvData.join("\r\n")], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = filename || 'nerox_export.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+};
+
 // Munka státuszának gyors egykattintásos léptetése (előre / hátra)
 window.advanceProjectStatus = async function(projectId, currentStatus) {
     const idx = PROJECT_STATUS_ORDER.indexOf(currentStatus);
