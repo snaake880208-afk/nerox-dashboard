@@ -61,6 +61,50 @@ window.exportDataToCSV = function(tableId, filename) {
     document.body.removeChild(link);
 };
 
+// Eszköz karbantartásának rögzítése, üzemóra nullázása és szerviz dátum megújítása
+window.recordAssetMaintenance = async function(assetId, assetName) {
+    const label = assetName ? `(${assetName})` : '';
+    if (!confirm(`Biztosan elvégezted a karbantartást erre a gépre: ${label}?\n\nEz a művelet nullázza az üzemórát és üzemkész státuszba állítja a gépet.`)) {
+        return;
+    }
+    try {
+        const todayStr = new Date().toISOString().split('T')[0];
+        const nextDate = new Date();
+        nextDate.setDate(nextDate.getDate() + 90);
+        const nextDateStr = nextDate.toISOString().split('T')[0];
+
+        const { error } = await sb
+            .from('nerox_assets')
+            .update({
+                status: 'üzemkész',
+                operating_hours: 0,
+                last_maintenance_date: todayStr,
+                next_maintenance_date: nextDateStr,
+                updated_at: new Date().toISOString()
+            })
+            .eq('id', assetId);
+
+        if (error) throw error;
+
+        await sb.from('nerox_ai_logs').insert({
+            agent_name: 'Redqueen',
+            log_type: 'info',
+            message: `${assetName || assetId} karbantartása elvégezve a dashboardról. Üzemóra nullázva, eszköz újra üzemkész állapotban.`
+        }).catch(() => {});
+
+        if (typeof showToast === 'function') {
+            showToast(`Karbantartás rögzítve: ${assetName || assetId}`, 'success');
+        } else {
+            alert(`Sikeres karbantartás rögzítés: ${assetName || assetId}`);
+        }
+        if (typeof loadAssets === 'function') loadAssets();
+        if (typeof loadAllData === 'function') loadAllData();
+    } catch (err) {
+        console.error('Hiba a karbantartás rögzítésekor:', err);
+        alert('Nem sikerült rögzíteni a karbantartást: ' + (err.message || err));
+    }
+};
+
 // Munka státuszának gyors egykattintásos léptetése (előre / hátra)
 window.advanceProjectStatus = async function(projectId, currentStatus) {
     const idx = PROJECT_STATUS_ORDER.indexOf(currentStatus);
