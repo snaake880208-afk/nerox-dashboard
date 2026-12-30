@@ -105,64 +105,6 @@ window.recordAssetMaintenance = async function(assetId, assetName) {
     }
 };
 
-// Gép üzemóra gyors rögzítése terepi munka után és automatikus karbantartási riasztás
-window.addAssetOperatingHours = async function(assetId, assetName, defaultHours = 4) {
-    const input = prompt(`Hány üzemórát dolgozott a gép (${assetName || assetId})?`, defaultHours);
-    if (input === null) return;
-    const hours = parseFloat(input);
-    if (isNaN(hours) || hours <= 0) {
-        alert('Kérlek érvényes pozitív óraszámot adj meg!');
-        return;
-    }
-
-    try {
-        const { data: asset, error: fetchErr } = await sb
-            .from('nerox_assets')
-            .select('operating_hours, name, machine_code')
-            .eq('id', assetId)
-            .single();
-        if (fetchErr) throw fetchErr;
-
-        const currentHours = Number(asset?.operating_hours || 0);
-        const newHours = Math.round((currentHours + hours) * 10) / 10;
-
-        const { error: updateErr } = await sb
-            .from('nerox_assets')
-            .update({
-                operating_hours: newHours,
-                updated_at: new Date().toISOString()
-            })
-            .eq('id', assetId);
-        if (updateErr) throw updateErr;
-
-        if (newHours >= 40) {
-            await sb.from('nerox_ai_logs').insert({
-                agent_name: 'Redqueen',
-                log_type: 'alert',
-                message: `FIGYELEM: ${asset?.name || assetName || assetId} elérte a ${newHours} üzemórát! Szervizelés vagy átvizsgálás esedékes.`
-            }).catch(() => {});
-        } else {
-            await sb.from('nerox_ai_logs').insert({
-                agent_name: 'Redqueen',
-                log_type: 'info',
-                message: `Üzemóra jóváírva: ${asset?.name || assetName || assetId} (+${hours} h, aktuális: ${newHours} h)`
-            }).catch(() => {});
-        }
-
-        if (typeof showToast === 'function') {
-            showToast(`+${hours} üzemóra elmentve (${newHours} h összesen)`, 'success');
-        } else {
-            alert(`Sikeresen rögzítve: +${hours} óra. Összes üzemóra: ${newHours} h.`);
-        }
-
-        if (typeof loadAssets === 'function') loadAssets();
-        if (typeof loadAllData === 'function') loadAllData();
-    } catch (err) {
-        console.error('Hiba az üzemóra mentésekor:', err);
-        alert('Nem sikerült elmenteni az üzemórát: ' + (err.message || err));
-    }
-};
-
 // Munka státuszának gyors egykattintásos léptetése (előre / hátra)
 window.advanceProjectStatus = async function(projectId, currentStatus) {
     const idx = PROJECT_STATUS_ORDER.indexOf(currentStatus);
@@ -233,6 +175,24 @@ window.revertProjectStatus = async function(projectId, currentStatus) {
         alert('Nem sikerült visszaléptetni a státuszt: ' + (err.message || err));
     }
 };
+// Cset üzenetküldő függvény (nerox_messages)
+window.sendMessage = async function(text, notifyAll = false) {
+    if (!text || !text.trim()) return;
+    try {
+        const { data, error } = await sb.from('nerox_messages').insert({
+            text: text.trim(),
+            message: text.trim(),
+            notify_all: notifyAll,
+            created_at: new Date().toISOString()
+        });
+        if (error) throw error;
+        return data;
+    } catch (err) {
+        console.error('Hiba az üzenet küldésekor:', err);
+    }
+};
+window.sendChatMessage = window.sendMessage;
+
 // PWA Service Worker & Telepítés
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
