@@ -105,6 +105,59 @@ window.recordAssetMaintenance = async function(assetId, assetName) {
     }
 };
 
+// Gép üzemóra rögzítése terepmunka után és intervallum-ellenőrzés
+window.addAssetHours = async function(assetId, assetName) {
+    const input = prompt(`Hány üzemórát dolgozott a gép (${assetName || assetId})?`, '2');
+    if (!input) return;
+    const addedHours = parseFloat(input.replace(',', '.'));
+    if (isNaN(addedHours) || addedHours <= 0) {
+        alert('Érvénytelen óraszám!');
+        return;
+    }
+    try {
+        const { data: asset, error: fetchErr } = await sb
+            .from('nerox_assets')
+            .select('operating_hours, maintenance_interval_hours')
+            .eq('id', assetId)
+            .single();
+        if (fetchErr) throw fetchErr;
+
+        const currentHours = Number(asset?.operating_hours || 0);
+        const newHours = Math.round((currentHours + addedHours) * 10) / 10;
+        const interval = Number(asset?.maintenance_interval_hours || 100);
+
+        const { error: updateErr } = await sb
+            .from('nerox_assets')
+            .update({
+                operating_hours: newHours,
+                updated_at: new Date().toISOString()
+            })
+            .eq('id', assetId);
+        if (updateErr) throw updateErr;
+
+        let isOverdue = newHours >= interval;
+        if (isOverdue) {
+            await sb.from('nerox_ai_logs').insert({
+                agent_name: 'Redqueen',
+                log_type: 'alert',
+                message: `SZERVIZ FIGYELMEZTETÉS: ${assetName || assetId} elérte a karbantartási üzemóra limitet (${newHours} h / limit: ${interval} h)!`
+            }).catch(() => {});
+        }
+
+        const msg = `+${addedHours} h rögzítve (${newHours} h összesen).` + (isOverdue ? ` ⚠️ FIGYELEM: Szerviz szükséges (limit: ${interval} h)!` : '');
+        if (typeof showToast === 'function') {
+            showToast(msg, isOverdue ? 'warning' : 'success');
+        } else {
+            alert(msg);
+        }
+        if (typeof loadAssets === 'function') loadAssets();
+        if (typeof loadAllData === 'function') loadAllData();
+    } catch (err) {
+        console.error('Hiba az üzemóra rögzítésekor:', err);
+        alert('Nem sikerült rögzíteni az üzemórát: ' + (err.message || err));
+    }
+};
+
 // Munka státuszának gyors egykattintásos léptetése (előre / hátra)
 window.advanceProjectStatus = async function(projectId, currentStatus) {
     const idx = PROJECT_STATUS_ORDER.indexOf(currentStatus);
